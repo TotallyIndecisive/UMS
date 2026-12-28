@@ -1,0 +1,36 @@
+{
+  "name": "ums",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "start": "npm run dev",
+    "designs": "npm --prefix designs start",
+    "frontend": "vite --host 127.0.0.1 --port 1420 --strictPort",
+    "compile": "vite build",
+    "mock": "npm run frontend -- --mode mock",
+    "check": "svelte-check --tsconfig ./tsconfig.json && cargo check --manifest-path src-tauri/Cargo.toml",
+    "test": "node --test tests/*.test.mjs && cargo test --manifest-path src-tauri/Cargo.toml",
+    "test:ui": "node tests/browser.mjs",
+    "build": "tauri build --bundles app --features custom-protocol",
+    "package": "tauri build --bundles app,dmg --features custom-protocol",
+    "test:native": "tauri build --debug --no-bundle --features custom-protocol,smoke && src-tauri/target/debug/ums",
+    "test:lan": "node tests/printer-lan.mjs",
+    "test:video": "node tests/video.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.12.4",
+    "fflate": "^0.8.3",
+    "svelte": "^5.63.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@tauri-apps/cli": "^2.12.3",
+    "playwright": "^1.66.1",
+    "svelte-check": "^4",
+    "typescript": "^6",
+    "vite": "^8.3.4"
+  }
+}

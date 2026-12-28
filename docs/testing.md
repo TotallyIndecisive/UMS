@@ -1,0 +1,27 @@
+# Offline acceptance checks
+
+Use `npm run mock` for sample inventory, or run `npm run test:native` to exercise the actual desktop storage with disposable data. The normal desktop app shares its library with the packaged build.
+
+1. In a fresh library, add Blue PLA Basic at 1,000 g capacity, 500 g remaining and £20. Check for 0.50 kg and £10.00 remaining.
+2. Duplicate Blue. Confirm Blue (2) appears with its own history. Edit the copy to 200 g. Only the copy should appear under Critically low.
+3. Change the copy’s brand, colour, material and temperature range. Search for its new details. A remaining weight above capacity or a reversed temperature range must prevent saving.
+4. Set the copy to zero and archive it. Check that the active totals return to the first spool alone. Restore the copy from Archived.
+5. Change currency, theme and layout. Quit and reopen to check persistence. Confirm both spools retain their history.
+6. Export JSON. Delete the copy and then import the snapshot. Confirm the copy returns. Check that a pre-import backup exists. Only use a test library for replacement checks.
+7. Launch the packaged application with the development server stopped. Verify the library opens and the font, colour picker and reel previews work.
+
+## Printer checks
+
+1. Open Device and verify the selected printer's live temperatures and last report. Add an A1 mini over LAN using its IP, serial and access code. With no AMS attached, expect a single external feed.
+2. Switch to the X2D. Confirm both nozzles, the bed and any detected AMS trays. Link the correct spools before printing.
+3. Record each starting balance. Monitor one short print through completion with UMS open. Compare the history receipt with the sliced weights. If automatic data is unavailable, enter grams once under Review usage.
+4. Reopen UMS and check the balance and history have not changed again. Confirm switching printers keeps the same recent prints.
+
+### Preview and camera checks
+
+Run `npm run test:video` for loopback TLS, RTSP and RTSPS readers. Use `npm run test:native` to exercise a disposable signed-out profile, duplicate camera names, removal, reload and offline G-code rendering.
+
+1. Start Device with a real sliced job. Compare the plate and layer count to Bambu Studio. Orbit, zoom, inspect a lower layer and reset. Try Open file with a different sliced file while offline.
+2. Check built-in feeds separately. On the X2D toggle local live view in printer settings and retry. No change to Cloud mode is necessary.
+3. Add two cameras named cam to the A1 mini in Settings. Verify cam and cam[2], edit a name with a blank password, restart and check the feed again. Remove one camera. The X2D should never offer either external feed.
+4. Switch printers and leave Device while watching video. Check that the old stream closes. Verify passwords are absent from exported library JSON.

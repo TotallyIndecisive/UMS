@@ -82,3 +82,10 @@ Thumbs.db
 !.vscode/extensions.json
 *.code-workspace
 *.swp
+
+# Inventory exports and legacy database copies
+UMS-library*.json
+UMS-[0-9]*-*.json
+db.json
+library.json
+printer-profiles.json

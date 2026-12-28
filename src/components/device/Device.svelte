@@ -1,0 +1,701 @@
+<script lang="ts">
+  import { onMount, tick } from 'svelte'
+  import {
+    devices,
+    discover,
+    slots,
+    type Fleet,
+    type Printer,
+    type AccountPrinter,
+    type Print,
+  } from '../../services/devices'
+  import { grams, ratio, type Library } from '../../services/inventory'
+  import { load, mock } from '../../services/storage'
+  import Reel from '../filament/Reel.svelte'
+  import Settings from './Settings.svelte'
+  import type { Snippet } from 'svelte'
+  let {
+    lib = $bindable(),
+    editing,
+    page = $bindable(),
+    section = $bindable(),
+    librarySettings,
+  }: {
+    lib: Library
+    editing: boolean
+    page: string
+    section: string
+    librarySettings: Snippet
+  } = $props()
+  import Preview from './Preview.svelte'
+  let videoSource = $state('model')
+  function view(serial: string, mode = 'model') {
+    videoSource = mode
+    selected = serial
+    page = 'device'
+  }
+
+  let fleet = $state<Fleet>({ devices: [], history: [], revision: -1 })
+  let selected = $state(''),
+    fault = $state(''),
+    pending = $state(false),
+    running = false
+  let printer = $derived(fleet.devices.find((x) => x.serial === selected) ?? fleet.devices[0])
+  let status = $derived(printer?.status)
+  let popup: HTMLDialogElement
+  let pane = $state(''),
+    name = $state(''),
+    model = $state('A1 mini'),
+    mode = $state('LAN'),
+    ip = $state(''),
+    serial = $state(''),
+    secret = $state(''),
+    china = $state(false)
+  let accounts = $state<AccountPrinter[]>([]),
+    source = $state(''),
+    query = $state(''),
+    edit = $state(false)
+  let lines = $state([{ id: '', g: 0 }]),
+    job = $state<Print>()
+  let active = $derived(lib.spools.filter((x) => !x.archived))
+  let matches = $derived(
+    active.filter((x) =>
+      [x.name, x.brand, x.material].join(' ').toLowerCase().includes(query.trim().toLowerCase()),
+    ),
+  )
+  let showAll = $state(false)
+  let feeds = $derived(
+    printer
+      ? slots(printer).map((slot) => ({
+          slot,
+          x: active.find((x) => x.id === printer.feeds[slot.id]),
+          tray: status.trays?.[slot.id],
+        }))
+      : [],
+  )
+  let swipe = 0
+  let generation = 0
+  async function refresh(op = 'list', arg: Record<string, unknown> = {}) {
+    if (op === 'list' && (running || pending)) return
+    const id = ++generation
+    running = true
+    if (op !== 'list') pending = true
+    try {
+      const result = await devices(op, arg)
+      if (id !== generation) return false
+      fleet = result
+      if (['add', 'remove', 'forget', 'logout', 'camera'].includes(op)) videoSource = 'model'
+      if (op === 'add') selected = serial.trim().toUpperCase()
+      if (op !== 'list') {
+        if (popup.open) popup.close()
+        fault = ''
+      } else if (!pane && page !== 'settings') fault = ''
+      if (!mock && !editing && result.revision > lib.revision) {
+        const next = await load()
+        if (!editing && next.revision > lib.revision) lib = next
+      }
+      return true
+    } catch (e) {
+      fault = String(e)
+      return false
+    } finally {
+      if (id === generation) {
+        pending = false
+        running = false
+      }
+    }
+  }
+  onMount(() => {
+    refresh()
+    const timer = setInterval(() => refresh(), 2000)
+    return () => clearInterval(timer)
+  })
+  function step(n: number) {
+    videoSource = 'model'
+    const ds = fleet.devices
+    if (ds.length)
+      selected =
+        ds[(ds.findIndex((d) => d.serial === printer.serial) + ds.length + n) % ds.length].serial
+  }
+  async function open(which: string) {
+    pane = which
+    fault = ''
+    query = ''
+    secret = ''
+    accounts = []
+    await tick()
+    popup.showModal()
+  }
+  function setup(d?: Printer, cloud = false) {
+    edit = !!d
+    name = d?.name ?? ''
+    serial = d?.serial ?? ''
+    model = d?.model ?? 'A1 mini'
+    mode = d?.mode ?? (cloud ? 'Cloud' : 'LAN')
+    ip = d?.ip ?? ''
+    china = d?.china ?? false
+    open('setup')
+  }
+  async function account() {
+    pending = true
+    fault = ''
+    try {
+      accounts = await discover(secret, china)
+      if (!accounts.length) fault = 'No printers found on this account.'
+      else if (!edit) choose(accounts[0].serial)
+      else if (!accounts.some((d) => d.serial === serial))
+        fault = 'This printer is not linked to the selected account.'
+    } catch (e) {
+      fault = String(e)
+    } finally {
+      pending = false
+    }
+  }
+  function choose(id: string) {
+    const d = accounts.find((x) => x.serial === id)
+    if (d) {
+      serial = id
+      name = d.name
+      model = d.model?.toUpperCase().includes('X2D') ? 'X2D' : 'A1 mini'
+    }
+  }
+  function temp(n?: number, t?: number) {
+    return n == null ? '—' : Math.round(n) + '°' + (t ? ' / ' + t + '°' : '') + 'C'
+  }
+  function record() {
+    if (job)
+      refresh('manual', { id: job.id, lines: lines.map((x) => [x.id, Math.round(x.g * 1000)]) })
+  }
+</script>
+
+{#if page === 'settings'}
+  <Settings {fleet} bind:section {librarySettings} {setup} {view} {refresh} {fault} {pending} />
+{/if}
+<main class="wrap dashboard" hidden={page !== 'device'}>
+  <section
+    role="group"
+    aria-label="Printer carousel"
+    class="switcher"
+    ontouchstart={(e) => (swipe = e.touches[0].clientX)}
+    ontouchend={(e) => {
+      const dx = swipe - e.changedTouches[0].clientX
+      if (Math.abs(dx) > 50) step(Math.sign(dx))
+    }}
+  >
+    <button class="pill" onclick={() => setup()}>＋ Add device</button>
+    {#if printer}
+      <div class="switch">
+        <button
+          disabled={fleet.devices.length < 2}
+          aria-label="Previous device"
+          onclick={() => step(-1)}
+        >
+          ←
+        </button>
+        <strong>{printer.name}</strong><button
+          disabled={fleet.devices.length < 2}
+          aria-label="Next device"
+          onclick={() => step(1)}
+        >
+          →
+        </button>
+      </div>
+      <button class="pill" onclick={() => setup(printer)}>Connection settings</button>
+    {/if}
+  </section>
+  {#if fault && !pane}<p role="alert" class="danger">{fault}</p>{/if}
+  {#if printer}
+    {#key printer.serial}
+      <div class="machine">
+        <div class="column">
+          <section>
+            <div class="row">
+              <h2>Device info</h2>
+              <span class="badge">{printer.mode}</span>
+            </div>
+            <p>Bambu Lab · {printer.model} {printer.ip ? ' · ' + printer.ip : ''}</p>
+            <div class="reading">Connection <b>{status.connection}</b></div>
+            {#if printer.model === 'X2D'}
+              <div class="reading">
+                Left nozzle <b>{temp(status.left?.temp, status.left?.target)}</b>
+              </div>
+              <div class="reading">
+                Right nozzle <b>{temp(status.right?.temp, status.right?.target)}</b>
+              </div>
+            {:else}<div class="reading">
+                Nozzle <b>{temp(status.nozzle, status.target)}</b>
+              </div>{/if}
+            <div class="reading">Print bed <b>{temp(status.bed, status.bedTarget)}</b></div>
+            <div class="reading">Wi-Fi <b>{status.wifi || '—'}</b></div>
+            {#if status.seen}<small>
+                Last report · {new Date(status.seen).toLocaleTimeString()}
+              </small>{/if}
+            {#if status.warning}<p class="danger">{status.warning}</p>{/if}
+          </section>
+          <section>
+            <h2>Loaded filament</h2>
+            <p>Link each feed to its library spool before printing.</p>
+            {#each feeds as { slot, x, tray }}
+              <button
+                class="feed"
+                onclick={() => {
+                  source = slot.id
+                  open('link')
+                }}
+              >
+                {#if x}<Reel color={x.color} fill={ratio(x)} />{:else}<span
+                    class="unlinked"
+                    style:background={tray?.color && /^[0-9a-f]{6}$/i.test(tray.color)
+                      ? '#' + tray.color
+                      : undefined}
+                  >
+                    +
+                  </span>{/if}
+                <span>
+                  <small>
+                    {slot.label}
+                    {tray?.empty ? '· Empty' : tray?.material ? '· ' + tray.material : ''}
+                  </small>
+                  <b>{x ? x.name : 'Select spool'}</b>
+                </span><span>{x ? grams(x.remaining) : '↗'}</span>
+              </button>
+            {/each}
+          </section>
+        </div>
+        <div class="column">
+          <section class="preview">
+            {#if page === 'device'}<Preview {printer} bind:source={videoSource} />{/if}
+          </section>
+          <section>
+            <small>Current print</small>
+            {#if ['RUNNING', 'PAUSE', 'PREPARE', 'SLICING'].includes(status.state || '')}
+              <div class="row">
+                <h2>{status.title || status.file || 'Preparing print'}</h2>
+                <h2>{status.percent ?? 0}%</h2>
+              </div>
+              <progress value={status.percent ?? 0} max="100"></progress>
+              <div class="row">
+                <span>{status.minutes ?? '—'} min left</span><span>
+                  Layer {status.layer ?? '—'} / {status.layers ?? '—'}
+                </span>
+              </div>
+            {:else}<h2>
+                {status.state === 'FINISH'
+                  ? 'Print finished'
+                  : status.connection === 'Online'
+                    ? 'No active print'
+                    : 'Waiting for printer'}
+              </h2>
+              <p>{status.title || status.file || ''}</p>{/if}
+          </section>
+        </div>
+      </div>
+    {/key}
+  {:else}<div class="empty">
+      <h2>Connect your first printer</h2>
+      <p>Choose LAN or Bambu Cloud to see live status.</p>
+    </div>{/if}
+  <section class={{ records: true, withDevice: !!printer }}>
+    <div class="row past">
+      <h2>Recent prints</h2>
+      <small>All devices · Latest 15</small>
+      {#if fleet.history.length > 3}<button class="pill" onclick={() => (showAll = !showAll)}>
+          {showAll ? 'Show less' : 'View all'}
+        </button>{/if}
+    </div>
+    {#each fleet.history.slice(0, showAll ? 15 : 3) as h}
+      <div class="reading">
+        <div>
+          <b>{h.title || 'Print'}</b><small>
+            {h.printer} · {new Date(h.ended).toLocaleString()}
+          </small>
+        </div>
+        {#if h.status === 'pending'}<button
+            class="pill"
+            onclick={() => {
+              job = h
+              lines = [{ id: '', g: 0 }]
+              open('manual')
+            }}
+          >
+            Review usage
+          </button>
+        {:else if h.receipt}<div>
+            {#each h.receipt as r}<small>
+                {r.name} · −{grams(r.used)}
+                {r.requested > r.used ? '(limited to balance)' : ''}
+              </small>{/each}
+          </div>
+        {:else}Stopped · No deduction{/if}
+      </div>
+    {:else}<p>Prints monitored by UMS will appear here when they end.</p>{/each}
+  </section>
+</main>
+<dialog
+  bind:this={popup}
+  aria-labelledby="deviceTitle"
+  onclose={() => {
+    pane = ''
+    secret = ''
+    fault = ''
+  }}
+  oncancel={(e) => {
+    if (pending) e.preventDefault()
+  }}
+>
+  <button class="close" disabled={pending} aria-label="Close" onclick={() => popup.close()}>
+    ×
+  </button>
+  {#if pane === 'setup'}
+    <h2 id="deviceTitle">{edit ? 'Edit' : 'Add'} device</h2>
+    <form
+      autocomplete="off"
+      onsubmit={(e) => {
+        e.preventDefault()
+        refresh('add', {
+          editing: edit,
+          serial: serial.trim().toUpperCase(),
+          name: name.trim(),
+          model,
+          mode,
+          ip: ip.trim(),
+          secret: secret.trim(),
+          china,
+        })
+      }}
+    >
+      <label>
+        Connection<select
+          bind:value={mode}
+          onchange={() => {
+            secret = ''
+            accounts = []
+          }}
+        >
+          <option>LAN</option><option>Cloud</option>
+        </select>
+      </label>
+      <label>
+        Printer<select bind:value={model}><option>A1 mini</option><option>X2D</option></select>
+      </label>
+      {#if mode === 'LAN'}
+        <label>
+          Printer IPv4<input name="ip" required bind:value={ip} placeholder="192.168.1.50" />
+        </label>
+        <label>
+          Access code<input
+            name="access"
+            required
+            type="password"
+            minlength="8"
+            maxlength="8"
+            bind:value={secret}
+          />
+        </label>
+        <label class="wide">
+          Serial number<input required name="serial" readonly={edit} bind:value={serial} />
+        </label>
+        <small class="wide">
+          Enable LAN Only and Developer Mode if required. Use trusted Wi-Fi. UMS accepts the
+          printer’s self-signed certificate.
+        </small>
+      {:else}
+        <small class="wide">
+          Bambu Cloud is optional and view-only. This unofficial connection can change. Enter a
+          Bambu access token, not your password. Local prints may lack weight data.
+        </small>
+        <label>
+          Local IP (optional)<input placeholder="Auto from printer" bind:value={ip} />
+        </label><label>
+          Region<select bind:value={china} onchange={() => (accounts = [])}>
+            <option value={false}>Global</option><option value={true}>China</option>
+          </select>
+        </label>
+        <label>
+          Access token<input
+            required
+            type="password"
+            bind:value={secret}
+            oninput={() => (accounts = [])}
+          />
+        </label>
+        <button type="button" class="pill wide" disabled={pending || !secret} onclick={account}>
+          Find account printers
+        </button>
+        {#if accounts.length}<label class="wide">
+            Account printer<select
+              disabled={edit}
+              value={serial}
+              onchange={(e) => choose(e.currentTarget.value)}
+            >
+              {#each accounts as a}<option value={a.serial}>
+                  {a.name} · {a.online ? 'Online' : 'Offline'}
+                </option>{/each}
+            </select>
+          </label>{/if}
+      {/if}
+      <label class="wide">
+        Device name<input name="printer" required maxlength="50" bind:value={name} />
+      </label>
+      <button
+        class="primary"
+        disabled={pending || (mode === 'Cloud' && !accounts.some((a) => a.serial === serial))}
+      >
+        {edit ? 'Save connection' : 'Add device'}
+      </button>
+      {#if edit}<button type="button" class="danger wide" onclick={() => (pane = 'remove')}>
+          Remove device
+        </button>{/if}
+    </form>
+  {:else if pane === 'remove'}
+    <h2 id="deviceTitle">Remove device?</h2>
+    <p>
+      Delete {name} and its saved connection, cameras and feed assignments? Print history stays in UMS.
+    </p>
+    <button class="danger" onclick={() => refresh('remove', { serial })}>Confirm removal</button>
+  {:else if pane === 'link'}
+    <h2 id="deviceTitle">Select filament</h2>
+    <p>{printer.name} · {slots(printer).find((s) => s.id === source)?.label}</p>
+    <label class="search">
+      <input type="search" placeholder="Search your library" bind:value={query} />
+    </label>
+    <div class="options">
+      {#each matches as x}
+        <button
+          class="feed"
+          disabled={pending}
+          onclick={() => refresh('link', { serial: printer.serial, slot: source, spool: x.id })}
+        >
+          <i class="unlinked" style:background={x.color}></i><span>
+            <b>{x.name}</b><small>{x.brand} · {x.material}</small>
+          </span><span>{grams(x.remaining)}</span>
+        </button>
+      {:else}<p>No matching spools. Add a spool under Filaments.</p>{/each}
+    </div>
+    {#if printer.feeds[source]}<button
+        class="pill"
+        onclick={() => refresh('link', { serial: printer.serial, slot: source, spool: '' })}
+      >
+        Unlink spool
+      </button>{/if}
+  {:else if pane === 'manual'}
+    <h2 id="deviceTitle">Review usage</h2>
+    <p>
+      {job?.title} · Automatic usage is pending or unavailable. Enter the grams used per spool once.
+    </p>
+    <form
+      onsubmit={(e) => {
+        e.preventDefault()
+        record()
+      }}
+    >
+      {#each lines as line}
+        <label>
+          Spool<select required bind:value={line.id}>
+            <option value="">Choose spool</option>{#each active as s}<option value={s.id}>
+                {s.name}
+              </option>{/each}
+          </select>
+        </label>
+        <label>
+          Used (g)<input type="number" required min="0.001" step="0.001" bind:value={line.g} />
+        </label>
+      {/each}
+      <button type="button" onclick={() => lines.push({ id: '', g: 0 })}>＋ Another spool</button>
+      {#if lines.length > 1}<button type="button" onclick={() => lines.pop()}>
+          Remove last
+        </button>{/if}
+      <button class="primary" disabled={pending}>Deduct usage</button>
+    </form>
+  {/if}
+  {#if fault}<p role="alert" class="danger">{fault}</p>{/if}
+</dialog>
+
+<style>
+  .dashboard {
+    padding-bottom: 60px;
+  }
+  .switcher,
+  .switch,
+  .reading,
+  .feed {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .switcher {
+    padding: 34px 0;
+    touch-action: pan-y;
+  }
+  .switch {
+    gap: 24px;
+    min-width: 0;
+  }
+  .switch strong {
+    font-size: clamp(28px, 3.5vw, 52px);
+    letter-spacing: -0.07em;
+    font-weight: 500;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .pill,
+  .switch button {
+    padding: 10px 16px;
+    border: 1px solid var(--line);
+    border-radius: 30px;
+    flex: none;
+  }
+  .switch button {
+    font-size: 21px;
+    padding: 6px 13px;
+  }
+  .pill:hover,
+  .switch button:hover,
+  .feed:hover {
+    background: var(--bone);
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  .dashboard {
+    display: grid;
+    grid-template-columns: minmax(340px, 35%) minmax(0, 1fr);
+    column-gap: 14px;
+    grid-template-rows: auto auto 1fr;
+  }
+  .switcher,
+  .empty,
+  .records,
+  .dashboard > p {
+    grid-column: 1/-1;
+  }
+  .machine {
+    display: contents;
+  }
+  .column {
+    animation: slide 0.45s var(--ease);
+  }
+  .column:first-child {
+    grid-column: 1;
+    grid-row: 2/4;
+  }
+  .column:nth-child(2) {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .records.withDevice {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .records {
+    overflow-wrap: anywhere;
+  }
+  @keyframes slide {
+    from {
+      opacity: 0.15;
+      transform: translateX(32px);
+    }
+  }
+  .column {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+  .column section {
+    background: var(--paper);
+    border-radius: 20px;
+    padding: 24px;
+    overflow-wrap: anywhere;
+  }
+  .dashboard h2 {
+    font-size: 26px;
+    margin: 0;
+    letter-spacing: -0.05em;
+  }
+  .badge {
+    background: var(--bone);
+    border-radius: 30px;
+    padding: 7px 13px;
+  }
+  .reading,
+  .feed {
+    padding: 13px 0;
+    border-top: 1px solid var(--line);
+  }
+  .feed {
+    width: 100%;
+    text-align: left;
+    padding: 10px 4px;
+    overflow-wrap: anywhere;
+  }
+  .feed span:last-child {
+    margin-left: auto;
+    white-space: nowrap;
+  }
+  .feed :global(.art) {
+    width: 66px;
+    height: 64px;
+    flex: none;
+  }
+  .unlinked {
+    display: grid;
+    place-items: center;
+    border: 1px dashed var(--line);
+    border-radius: 50%;
+    width: 36px;
+    height: 36px;
+    flex: none;
+  }
+  small {
+    display: block;
+    color: var(--ash);
+    font-size: 14px;
+  }
+  .column .preview {
+    display: flex;
+    flex-direction: column;
+    background: radial-gradient(ellipse at 50% 38%, #414149, #17171b 78%);
+    color: white;
+    flex: 1;
+    min-height: clamp(250px, 30vh, 370px);
+  }
+  progress {
+    width: 100%;
+    accent-color: var(--lime);
+    margin: 12px 0;
+  }
+  .past {
+    margin: 34px 0 16px;
+    justify-content: flex-start;
+  }
+  .past button {
+    margin-left: auto;
+  }
+  .options {
+    overflow: auto;
+    max-height: 48vh;
+    margin: 16px 0;
+  }
+  @media (max-width: 850px) {
+    .dashboard {
+      display: flex;
+      flex-direction: column;
+    }
+    .records {
+      order: 4;
+    }
+    .column:nth-child(2) {
+      order: 0;
+    }
+    .column:first-child {
+      order: 1;
+    }
+    .switcher {
+      flex-wrap: wrap;
+    }
+    .switch {
+      order: 3;
+      width: 100%;
+    }
+  }
+</style>

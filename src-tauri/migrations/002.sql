@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS feeds(
+ serial TEXT, slot TEXT, spool TEXT REFERENCES spools(id) ON DELETE CASCADE,
+ PRIMARY KEY(serial,slot), UNIQUE(spool)
+);
+CREATE TABLE IF NOT EXISTS active_jobs(serial TEXT PRIMARY KEY, job TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS prints(id TEXT PRIMARY KEY, job TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS last_completed(serial TEXT PRIMARY KEY, signature TEXT);
+PRAGMA user_version=2;

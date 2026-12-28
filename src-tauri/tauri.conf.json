@@ -1,0 +1,32 @@
+{
+  "productName": "Update My Spool",
+  "version": "0.1.0",
+  "identifier": "com.totallyindecisive.ums",
+  "build": {
+    "beforeDevCommand": "npm run frontend",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run compile",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Update My Spool",
+        "width": 1280,
+        "height": 850,
+        "minWidth": 720,
+        "minHeight": 580
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' asset: blob: data:; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "resources": {"../src/assets/fonts/OFL.txt": "licenses/SpaceGrotesk.txt", "../LICENSE": "licenses/UMS.txt"},
+    "targets": ["app", "dmg"],
+    "icon": ["icons/icon.icns", "icons/icon.png"],
+    "macOS": { "minimumSystemVersion": "12.0" }
+  }
+}

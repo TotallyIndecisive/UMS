@@ -63,7 +63,8 @@ node_modules/
 dist/
 build/
 target/
-/src-tauri/gen/
+/src-tauri/gen/*
+!/src-tauri/gen/android/
 *.app/
 *.dmg
 *.pkg
@@ -101,3 +102,6 @@ printer-profiles.json
 .gradle/
 .cxx/
 *.p12.base64
+/dist-android/
+/src-tauri/gen/android/app/src/main/assets/
+/src-tauri/gen/android/**/.kotlin/

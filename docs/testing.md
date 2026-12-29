@@ -33,3 +33,11 @@ Run `npm run test:lan` to check all three external positions, AMS A1–A4 and B3
 For a manual hardware test, finish loading on the printer, choose its external spool in UMS and compare the colour and material on the printer display. Verify that the other X2D external feed and AMS entries stay unchanged. A Cloud profile can show live temperatures even when local MQTT commands are unavailable. In that case, expect a saved library link and a Retry button. Do not enable a different connection mode mid-print.
 
 For the X2D, insert an untagged spool into the AMS 2 Pro and wait for detection. While the printer is idle, choose that slot in Loaded filament and select the matching library spool. Compare the material and colour on the printer display. Check the neighbouring trays and external positions are unchanged. Unlinking only removes the UMS assignment. Ensure RFID-managed spools remain under AMS control.
+
+## Android preview
+
+- Run `npm run test:android` for touch and overflow checks across nine viewports. Set `UMS_SCREENSHOTS` to a temporary directory to review the layouts.
+- Install the debug APK from the README. Test an empty library offline. Add a spool, rotate while editing, save, force-stop and reopen. Verify the weight, price, temperature ranges, dark mode and currency.
+- On a phone and the Tab A7 Lite check the keyboard, Back button and gesture navigation, split screen, larger display size and font scale. Verify the last card and all editor actions scroll clear of the navigation controls.
+- Export a disposable inventory through Android Files. Cancel an import, then import the export, confirm the count and check history after restarting. Test malformed input and verify the library remains intact.
+- Test an upgrade from the same Mac with the same signing key using `adb install -r`. Export a separate copy before changing signing keys or clearing app storage.

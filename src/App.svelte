@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { invoke } from '@tauri-apps/api/core'
   import { appVersion } from './services/version'
   import { onMount, tick } from 'svelte'
   import Device from './components/device/Device.svelte'
@@ -7,6 +8,10 @@
   function preferences(tab = 'Connected devices') {
     restore = undefined
     notice = error = ''
+    if (android && page !== 'settings') {
+      history.pushState({ settings: true }, '')
+      window.scrollTo(0, 0)
+    }
     page = 'settings'
     section = tab
   }
@@ -30,7 +35,7 @@
     type Change,
     type Spool,
   } from './services/inventory'
-  import { load, save, backup, mock } from './services/storage'
+  import { android, load, save, backup, mock } from './services/storage'
   let lib = $state(empty()),
     ready = $state(false),
     busy = $state(false),
@@ -78,6 +83,19 @@
   }
   onMount(() => {
     start()
+    if (!android) return
+    function back() {
+      if (dialog.open) {
+        if (busy) history.pushState({ editor: true }, '')
+        else dismiss()
+      } else {
+        page = 'library'
+        restore = undefined
+        error = notice = ''
+      }
+    }
+    window.addEventListener('popstate', back)
+    return () => window.removeEventListener('popstate', back)
   })
   function reset(archived = false) {
     query = ''
@@ -91,11 +109,22 @@
     if (s) selected = s
     panel = which
     await tick()
+    if (android) {
+      if (page === 'settings') {
+        page = 'library'
+        history.replaceState({ editor: true }, '')
+      } else history.pushState({ editor: true }, '')
+    }
     dialog.showModal()
     dialog.scrollTop = 0
-    if (which === 'editor') dialog.querySelector<HTMLInputElement>('[name=name]')?.focus()
+    if (!android && which === 'editor')
+      dialog.querySelector<HTMLInputElement>('[name=name]')?.focus()
   }
   function close() {
+    if (android && (history.state?.editor || history.state?.settings)) history.back()
+    dismiss()
+  }
+  function dismiss() {
     dialog.close()
     panel = ''
     error = ''
@@ -128,7 +157,21 @@
     notice = error = ''
     try {
       const path = await backup(lib, automatic)
-      if (path) notice = 'Saved to ' + path
+      if (path) notice = android && automatic ? 'Backup saved in app storage.' : 'Saved to ' + path
+    } catch (e) {
+      error = String(e)
+    } finally {
+      busy = false
+    }
+  }
+  async function chooseBackup(latest = false) {
+    if (!android || mock) return file.click()
+    busy = true
+    error = notice = ''
+    restore = undefined
+    try {
+      const json = await invoke<string | null>('import_json', { latest })
+      if (json !== null) restore = readBackup(json, prefs)
     } catch (e) {
       error = String(e)
     } finally {
@@ -156,8 +199,10 @@
       href="#library"
       onclick={(e) => {
         e.preventDefault()
-        page = 'library'
+        if (android && page === 'settings') history.back()
+        else page = 'library'
         reset()
+        if (android) window.scrollTo(0, 0)
       }}
     >
       <svg
@@ -178,38 +223,38 @@
         </g>
       </svg>Update My Spool
     </a>
-    <nav>
-      <a
-        href="#device"
-        aria-current={page === 'device' ? 'page' : undefined}
-        onclick={(e) => {
-          e.preventDefault()
-          page = 'device'
-        }}
-      >
-        Device
-      </a><a
-        href="#library"
-        aria-current={page === 'library' ? 'page' : undefined}
-        onclick={(e) => {
-          e.preventDefault()
-          page = 'library'
-          reset()
-        }}
-      >
-        Filaments
-      </a><a
-        id="settings"
-        href="#settings"
-        aria-current={page === 'settings' ? 'page' : undefined}
-        onclick={(e) => {
-          e.preventDefault()
-          preferences()
-        }}
-      >
-        Settings
-      </a>
-    </nav>
+    {#if !android}<nav>
+        <a
+          href="#device"
+          aria-current={page === 'device' ? 'page' : undefined}
+          onclick={(e) => {
+            e.preventDefault()
+            page = 'device'
+          }}
+        >
+          Device
+        </a><a
+          href="#library"
+          aria-current={page === 'library' ? 'page' : undefined}
+          onclick={(e) => {
+            e.preventDefault()
+            page = 'library'
+            reset()
+          }}
+        >
+          Filaments
+        </a><a
+          id="settings"
+          href="#settings"
+          aria-current={page === 'settings' ? 'page' : undefined}
+          onclick={(e) => {
+            e.preventDefault()
+            preferences()
+          }}
+        >
+          Settings
+        </a>
+      </nav>{/if}
     <div class="actions">
       <button
         id="theme"
@@ -222,18 +267,56 @@
             ? 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0'
             : 'M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z'}
         />
-      </button><button
-        class="primary"
-        id="add"
-        disabled={!ready}
-        onclick={() => open('editor', newSpool())}
-      >
-        Add spool <span>+</span>
-      </button>
+      </button>{#if !android}<button
+          class="primary"
+          id="add"
+          disabled={!ready}
+          onclick={() => open('editor', newSpool())}
+        >
+          Add spool <span>+</span>
+        </button>{/if}
     </div>
   </div>
 </header>
-{#if ready}<Device
+{#if android && ready}
+  <nav class="dock" aria-label="Library navigation">
+    <button
+      aria-current={page === 'library' ? 'page' : undefined}
+      onclick={() => {
+        if (page === 'settings') history.back()
+        else {
+          reset()
+          window.scrollTo(0, 0)
+        }
+      }}
+    >
+      Filaments
+    </button>
+    <button
+      id="add"
+      aria-label="Add spool"
+      disabled={busy}
+      onclick={() => open('editor', newSpool())}
+    >
+      +
+    </button>
+    <button
+      id="settings"
+      aria-current={page === 'settings' ? 'page' : undefined}
+      onclick={() => preferences('Preferences')}
+    >
+      Settings
+    </button>
+  </nav>
+  {#if page === 'settings'}
+    <main class="wrap mobilePrefs">
+      <h1>Settings<em><span>.</span></em></h1>
+      {@render librarySettings()}
+      <small>Android · v{appVersion} · Stored on this device</small>
+    </main>
+  {/if}
+{/if}
+{#if ready && !android}<Device
     bind:lib
     bind:page
     bind:section
@@ -409,13 +492,20 @@
   </section>
   <section class="prefCard">
     <h3>Library backups</h3>
+    {#if android}<p>
+        Backups stay inside UMS. Export JSON to keep a copy outside the app or transfer your library
+        to a Mac.
+      </p>{/if}
     <div class="manage">
       <button disabled={busy} onclick={() => writeBackup(true)}>Back up</button><button
         disabled={busy}
         onclick={() => writeBackup(false)}
       >
         Export JSON
-      </button><button disabled={busy} onclick={() => file.click()}>Import JSON</button>
+      </button><button disabled={busy} onclick={() => chooseBackup()}>Import JSON</button>
+      {#if android && !mock}<button disabled={busy} onclick={() => chooseBackup(true)}>
+          Restore latest backup
+        </button>{/if}
     </div>
     <input hidden type="file" accept=".json" bind:this={file} onchange={readFile} />
     <p>
@@ -424,7 +514,10 @@
     </p>
     {#if restore}
       <div class="confirm">
-        <b>Replace this library with {restore.spools.length} spools?</b>
+        <b>
+          Replace this library with {restore.spools.length}
+          {restore.spools.length === 1 ? 'spool' : 'spools'}?
+        </b>
         <p>
           {mock
             ? 'This replaces mock data only.'

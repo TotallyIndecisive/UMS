@@ -4,6 +4,8 @@
 
 ### Added
 
+- Android preview of the local filament library with responsive touch controls, SQLite storage and JSON transfer.
+
 - Shared Rust entry point, portable HTTPS and ZIP reading, and separate Mac integrations.
 - Single release version with npm, Tauri, Cargo and Git tag checks.
 - GitHub Actions verification, dry runs, release notes, DMG, ZIP, checksums and a Terminal installer.

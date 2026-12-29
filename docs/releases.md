@@ -1,6 +1,6 @@
 # UMS release guide
 
-One repository and one stable tag cover the supported platforms. The initial package targets Apple Silicon macOS 12 and later. Android is pending. There is no automatic updater or background release polling.
+One repository and one stable tag cover the supported platforms. The initial package targets Apple Silicon macOS 12 and later. Android has a local debug build only. There is no automatic updater or background release polling.
 
 ## Local test on the MacBook
 
@@ -29,7 +29,7 @@ bash release/v0.1.0/install.sh --local release/v0.1.0
 ## Version and notes
 
 - `package.json` supplies the UI version. Run `npm run version:set -- X.Y.Z` with a real stable version when changing it. This edits manifests and lockfiles only. It does not commit, tag or publish.
-- Use `npm run version:check -- v0.1.0` to verify an exact tag. The future Android code is major × 1,000,000 + minor × 1,000 + patch. Each minor and patch is limited to 999.
+- Use `npm run version:check -- v0.1.0` to verify an exact tag. The Android version code is major × 1,000,000 + minor × 1,000 + patch. Each minor and patch is limited to 999.
 - Update CHANGELOG.md and create `docs/releases/vX.Y.Z.md` with Shared, macOS and Android headings. Explicitly state when a platform has no significant changes or no package.
 
 ## GitHub Actions

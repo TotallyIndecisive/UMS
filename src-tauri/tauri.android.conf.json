@@ -1,0 +1,7 @@
+{
+  "build": {
+    "beforeBuildCommand": "npm run compile -- --mode android",
+    "beforeDevCommand": "npm run frontend -- --mode android"
+  },
+  "bundle": { "android": { "minSdkVersion": 24 } }
+}

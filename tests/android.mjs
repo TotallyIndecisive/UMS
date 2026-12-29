@@ -1,0 +1,88 @@
+import { chromium } from 'playwright'
+import { createServer } from 'vite'
+import assert from 'node:assert/strict'
+
+const server = await createServer({ mode: 'android-mock', server: { host: '127.0.0.1', port: 0 } })
+let browser
+try {
+  await server.listen()
+  browser = await chromium.launch({ channel: 'chrome' })
+  const page = await browser.newPage({ isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
+  page.setDefaultTimeout(5000)
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto(server.resolvedUrls.local[0])
+  await page.waitForSelector('.card')
+  const tap = (selector) => page.locator(selector).first().tap()
+  const check = async (name) => {
+    await page.evaluate(() => document.fonts.ready)
+    if (process.env.UMS_SCREENSHOTS)
+      await page.screenshot({ path: process.env.UMS_SCREENSHOTS + '/' + name + '.png' })
+    const overflow = await page.evaluate(() =>
+      [
+        ...document.querySelectorAll(
+          'html,main,.nav,.dock,.grid,.card,dialog,form,.editor section,.prefCard,.range,.toolbar,.amounts,.stats',
+        ),
+      ]
+        .filter((el) => el.scrollWidth > el.clientWidth + 2)
+        .map((el) => [el.className || el.tagName, el.scrollWidth, el.clientWidth]),
+    )
+    assert.deepEqual(overflow, [], name + ' ' + JSON.stringify(overflow))
+  }
+  for (const [width, height] of [
+    [601, 1006],
+    [1006, 601],
+    [320, 640],
+    [360, 800],
+    [412, 915],
+    [540, 1170],
+    [720, 1280],
+    [800, 360],
+    [1280, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+    await check('library-' + width)
+    await tap('.card')
+    await check('editor-' + width)
+    await page.goBack()
+    await page.waitForSelector('dialog', { state: 'hidden' })
+    await tap('#settings')
+    await check('prefs-' + width)
+    await tap('.dock button')
+    await page.waitForSelector('#library')
+  }
+  await page.setViewportSize({ width: 360, height: 740 })
+  await tap('#settings')
+  await tap('#add')
+  await page.fill('[name=name]', 'Lime test')
+  await page.fill('[name=remaining]', '420')
+  await tap('form .primary')
+  await tap('.card:has-text("Lime test")')
+  await tap('button:has-text("Duplicate")')
+  const copy = '.card:has-text("Lime test (2)")'
+  await tap(copy)
+  await page.fill('[name=remaining]', '0')
+  await tap('form .primary')
+  await tap(copy)
+  await tap('.manage button:has-text("Archive")')
+  await tap(copy)
+  await tap('.manage button:has-text("Restore")')
+  await tap('#settings')
+  await page.selectOption('#currency', 'EUR')
+  await page.waitForFunction(() => document.querySelector('.stats').textContent.includes('€'))
+  await page.goBack()
+  await tap('#layout')
+  await tap('#theme')
+  await page.waitForSelector('.dark .list .card')
+  await page.reload()
+  await page.waitForSelector('.dark .list .card')
+  await check('list-dark')
+  await page.fill('input[type=search]', 'Lime test')
+  assert.equal(await page.locator('.card').count(), 2)
+  assert.deepEqual(errors, [])
+  console.log('Android library passed on nine portrait and landscape viewports')
+} finally {
+  await browser?.close()
+  await server.close()
+}

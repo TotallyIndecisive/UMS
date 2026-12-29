@@ -1,6 +1,9 @@
 mod database;
+#[cfg(not(target_os = "android"))]
 mod devices;
+#[cfg(not(target_os = "android"))]
 mod http;
+#[cfg(not(target_os = "android"))]
 mod platform;
 
 use database::{Change, Library};
@@ -9,11 +12,11 @@ use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 
 fn location(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    #[cfg(all(debug_assertions, feature = "smoke"))]
+    #[cfg(all(not(target_os = "android"), debug_assertions, feature = "smoke"))]
     {
         return Ok(app.state::<PathBuf>().inner().clone());
     }
-    #[cfg(not(all(debug_assertions, feature = "smoke")))]
+    #[cfg(not(all(not(target_os = "android"), debug_assertions, feature = "smoke")))]
     app.path().app_data_dir().map_err(|e| e.to_string())
 }
 
@@ -49,12 +52,68 @@ async fn export_library(app: tauri::AppHandle, automatic: bool) -> Result<Option
         .set_file_name("UMS-library.json")
         .blocking_save_file();
     let Some(file) = file else { return Ok(None) };
-    let path = file.into_path().map_err(|e| e.to_string())?;
-    database::write_json(&path, &data).map_err(|e| e.to_string())?;
-    Ok(Some(path.display().to_string()))
+    #[cfg(target_os = "android")]
+    {
+        use tauri_plugin_fs::{FsExt, OpenOptions};
+        let mut options = OpenOptions::new();
+        options.write(true).truncate(true);
+        let output = app.fs().open(file, options).map_err(|e| e.to_string())?;
+        serde_json::to_writer_pretty(output, &data).map_err(|e| e.to_string())?;
+        Ok(Some("the selected document".into()))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        database::write_json(&path, &data).map_err(|e| e.to_string())?;
+        Ok(Some(path.display().to_string()))
+    }
 }
 
-#[cfg(all(debug_assertions, feature = "smoke"))]
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn import_json(app: tauri::AppHandle, latest: bool) -> Result<Option<String>, String> {
+    use std::io::Read;
+    use tauri_plugin_fs::{FsExt, OpenOptions};
+    let input = if latest {
+        let dir = location(&app)?.join("backups");
+        let missing = "No local backup yet.";
+        if !dir.exists() {
+            return Err(missing.into());
+        }
+        let path = std::fs::read_dir(dir)
+            .map_err(|e| e.to_string())?
+            .filter_map(Result::ok)
+            .filter(|e| e.path().extension().is_some_and(|ext| ext == "json"))
+            .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())
+            .ok_or(missing)?
+            .path();
+        std::fs::File::open(path).map_err(|e| e.to_string())?
+    } else {
+        let Some(file) = app
+            .dialog()
+            .file()
+            .add_filter("JSON", &["json"])
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let mut options = OpenOptions::new();
+        options.read(true);
+        app.fs().open(file, options).map_err(|e| e.to_string())?
+    };
+    let mut json = String::new();
+    let limit = 32 * 1024 * 1024;
+    input
+        .take(limit + 1)
+        .read_to_string(&mut json)
+        .map_err(|e| e.to_string())?;
+    if json.len() as u64 > limit {
+        return Err("Choose a JSON file under 32 MiB.".into());
+    }
+    Ok(Some(json))
+}
+
+#[cfg(all(not(target_os = "android"), debug_assertions, feature = "smoke"))]
 #[tauri::command]
 fn finish_smoke(app: tauri::AppHandle, error: String) {
     if error.is_empty() {
@@ -68,13 +127,24 @@ fn finish_smoke(app: tauri::AppHandle, error: String) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "android")]
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            library,
+            change_library,
+            export_library,
+            import_json
+        ]);
+    #[cfg(not(target_os = "android"))]
     let builder = tauri::Builder::default()
         .manage(devices::Fleet::default())
         .manage(devices::media::Viewer::default())
         .plugin(tauri_plugin_dialog::init());
-    #[cfg(all(debug_assertions, feature = "smoke"))]
+    #[cfg(all(not(target_os = "android"), debug_assertions, feature = "smoke"))]
     let scratch = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
-    #[cfg(all(debug_assertions, feature = "smoke"))]
+    #[cfg(all(not(target_os = "android"), debug_assertions, feature = "smoke"))]
     let builder = builder
         .manage(scratch.clone())
         .setup(move |app| {
@@ -100,7 +170,10 @@ pub fn run() {
             export_library,
             finish_smoke
         ]);
-    #[cfg(not(all(debug_assertions, feature = "smoke")))]
+    #[cfg(all(
+        not(target_os = "android"),
+        not(all(debug_assertions, feature = "smoke"))
+    ))]
     let builder = builder.invoke_handler(tauri::generate_handler![
         devices::printers,
         mac_release,
@@ -117,6 +190,7 @@ pub fn run() {
         .expect("Failed to start UMS");
 }
 
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 async fn mac_release(open: Option<bool>) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {

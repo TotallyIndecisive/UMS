@@ -23,7 +23,10 @@
     "build:macos": "npm run package",
     "release:macos": "npm run version:check && npm run package && node scripts/release.mjs",
     "test:installer": "bash tests/installer.sh",
-    "test:release": "npm run release:macos && npm run test:installer"
+    "test:release": "npm run release:macos && npm run test:installer",
+    "test:android": "node tests/android.mjs",
+    "android": "node scripts/android.mjs dev",
+    "build:android": "node scripts/android.mjs build"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",

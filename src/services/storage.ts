@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import type { Library, Change } from './inventory'
-export const mock = import.meta.env.MODE === 'mock'
+export const mock = ['mock', 'android-mock'].includes(import.meta.env.MODE)
+export const android = ['android', 'android-mock'].includes(import.meta.env.MODE)
 export async function load(): Promise<Library> {
   if (mock) return (await import('./mock')).read()
   return invoke('library')

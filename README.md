@@ -1,6 +1,6 @@
 # Update My Spool
 
-UMS is a macOS app for tracking physical filament spools, remaining weight and inventory value.
+UMS tracks physical filament spools, remaining weight and inventory value on macOS. The Android preview supports the filament library and its settings.
 
 [Changelog](CHANGELOG.md) · [Manual checks](docs/testing.md)
 
@@ -117,8 +117,25 @@ Svelte and TypeScript render the library. The desktop entry point starts the sha
 
 Temperature presets are starting values. Check the material manufacturer's recommendations. Deleting a spool deletes its history. Archive an empty spool to retain it.
 
-Android is planned. The Mac checks for updates only when you click Check for updates in Settings → About. Monitoring ends when the app quits. Print data from the printer and Cloud may be incomplete. The development DMG has no Developer ID signature or Apple notarisation.
+The Mac checks for updates only when you click Check for updates in Settings → About. Monitoring ends when the app quits. Print data from the printer and Cloud may be incomplete. The development DMG has no Developer ID signature or Apple notarisation.
 
 ## Licence
 
 [MIT](LICENSE). Space Grotesk is distributed under the [SIL Open Font License](src/assets/fonts/OFL.txt).
+
+## Android library preview
+
+Use Android Studio with SDK 36, platform tools, NDK 28.2.13676358 and JDK 21. On macOS the npm commands detect the standard Android Studio and SDK locations. For other locations set `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME`. Use a current Android System WebView.
+
+```sh
+npm ci
+rustup target add aarch64-linux-android armv7-linux-androideabi
+npm run test:android
+npm run build:android
+adb devices
+adb -s SERIAL install -r dist-android/UMS-v0.1.0-android-arm-debug.apk
+```
+
+Replace SERIAL with the tablet ID after enabling USB debugging and approving your Mac. The APK includes both ARM architectures and runs offline. Use `npm run build:android -- --tablet` for a faster ARM64-only build if the target supports it. Use `npm run android` for development with a connected device or emulator. The layout suite uses local Chrome with sample data.
+
+Each installation has a separate inventory. Use Settings → Export JSON before uninstalling or changing signing keys. Import JSON previews a replacement, with a local backup before confirmation takes effect. This preview has no printer connections or automatic deductions. Debug APKs stay local and are excluded from public releases.

@@ -2,7 +2,6 @@ use super::*;
 use std::{
     io::{BufReader, Read},
     net::TcpStream,
-    process::{Command, Stdio},
     time::Instant,
 };
 use tauri::ipc::Response;
@@ -18,7 +17,7 @@ fn snapshot(app: &tauri::AppHandle, serial: &str) -> Reply<(Profile, Value)> {
     let status = worker.status.lock().unwrap().clone();
     Ok((worker.profile.clone(), status))
 }
-fn local(mut d: Profile, s: &Value) -> Reply<Profile> {
+pub(super) fn local(mut d: Profile, s: &Value) -> Reply<Profile> {
     if d.ip.is_empty() {
         d.ip = text(&s["localIp"])
     }
@@ -204,19 +203,7 @@ fn mini(d: &Profile, feed: &Feed) -> Result<()> {
         .danger_accept_invalid_hostnames(true)
         .build()?
         .connect(&d.ip, sock)?;
-    let cert = tls
-        .peer_certificate()?
-        .ok_or("Missing certificate")?
-        .to_der()?;
-    // Common Name OID followed by a short ASN.1 string containing the printer serial.
-    if !cert.windows(7 + d.serial.len()).any(|w| {
-        w.starts_with(&[6, 3, 85, 4, 3])
-            && matches!(w[5], 12 | 19 | 22)
-            && w[6] as usize == d.serial.len()
-            && w[7..] == *d.serial.as_bytes()
-    }) {
-        return Err("Wrong printer".into());
-    }
+    check_serial(&tls, d)?;
     let mut packet = [0u8; 80];
     packet[0] = 64;
     packet[5] = 0x30;
@@ -229,48 +216,9 @@ fn mini(d: &Profile, feed: &Feed) -> Result<()> {
     Ok(())
 }
 fn rtsp(url: &str, feed: &Feed) -> Reply<()> {
-    let bin = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
-        .into_iter()
-        .find(|p| Path::new(p).is_file())
-        .ok_or("Install FFmpeg with brew install ffmpeg for local video.")?;
     let encrypted = url.starts_with("rtsps:");
-    let options = if encrypted {
-        "option tls_verify 0\n"
-    } else {
-        ""
-    };
-    let input=format!("ffconcat version 1.0\nfile '{url}'\noption rtsp_transport tcp\n{options}option timeout 8000000\n");
-    let mut child = Command::new(bin)
-        .args([
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-protocol_whitelist",
-            "pipe,tcp,tls,rtp,udp,rtsp,rtsps",
-            "-f",
-            "concat",
-            "-safe",
-            "0",
-            "-i",
-            "pipe:0",
-            "-an",
-            "-r",
-            "10",
-            "-vf",
-            r"scale=min(1280\,iw):-2",
-            "-q:v",
-            "6",
-            "-f",
-            "mjpeg",
-            "pipe:1",
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "Unable to start FFmpeg.")?;
+    let mut child = crate::platform::video_decoder(url)?;
     let mut stdout = BufReader::new(child.stdout.take().unwrap());
-    let _ = child.stdin.take().unwrap().write_all(input.as_bytes());
     let last = Mutex::new(Instant::now());
     let done = AtomicBool::new(false);
     thread::scope(|scope| {
@@ -426,4 +374,21 @@ fn fixture_video() {
         assert!(received, "{kind} {result:?}");
         println!("{kind} received a frame");
     }
+}
+
+pub(super) fn check_serial(tls: &native_tls::TlsStream<TcpStream>, d: &Profile) -> Result<()> {
+    let cert = tls
+        .peer_certificate()?
+        .ok_or("Missing certificate")?
+        .to_der()?;
+    // Common Name OID followed by a short ASN.1 string containing the printer serial.
+    if !cert.windows(7 + d.serial.len()).any(|w| {
+        w.starts_with(&[6, 3, 85, 4, 3])
+            && matches!(w[5], 12 | 19 | 22)
+            && w[6] as usize == d.serial.len()
+            && w[7..] == *d.serial.as_bytes()
+    }) {
+        return Err("Wrong printer".into());
+    }
+    Ok(())
 }

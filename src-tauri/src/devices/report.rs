@@ -41,6 +41,16 @@ pub fn merge(s: &mut Value, p: &Value) {
             }
         }
     }
+    if let Some(v) = num(&p["hw_switch_state"]) {
+        s["filamentPresent"] = json!(v & 1 != 0)
+    }
+    if p["vir_slot"].is_array()
+        && array(&p["vir_slot"])
+            .iter()
+            .any(|t| num(&t["id"]) == Some(254))
+    {
+        s["external2"] = json!(true)
+    }
     // Never inherit a finished job's mapping when the next report is partial.
     if matches!(
         p["gcode_state"].as_str(),
@@ -120,8 +130,18 @@ pub fn merge(s: &mut Value, p: &Value) {
         }
         for t in array(&unit["tray"]) {
             if let Some(index @ 0..=3) = num(&t["id"]) {
-                tray(s, &format!("a{}", id * 4 + index), t)
+                let key = format!("a{}", id * 4 + index);
+                tray(s, &key, t);
+                s["trays"][&key]["reported"] = json!(true);
+                if let Some(tag) = t["tag_uid"].as_str() {
+                    s["trays"][&key]["rfid"] = json!(tag.chars().any(|c| c != '0'))
+                }
             }
+        }
+    }
+    if let Some(bits) = mask(&ams["tray_reading_bits"]) {
+        for i in 0..16 {
+            s["trays"][format!("a{i}")]["reading"] = json!(bits & (1 << i) != 0)
         }
     }
     if let Some(bits) = mask(&ams["tray_exist_bits"]) {

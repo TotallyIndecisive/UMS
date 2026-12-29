@@ -4,59 +4,15 @@ use mqttbytes::{v4::*, QoS};
 use std::{
     io::{ErrorKind, Read, Write},
     net::{TcpStream, ToSocketAddrs},
-    process::{Command, Stdio},
     time::Instant,
 };
 
-// Pass credentials on stdin, never in process arguments. Disable user curl defaults.
-fn transfer(url: &str, credential: &str, local: bool) -> Option<Vec<u8>> {
-    if credential.contains(['\r', '\n', '"', '\\']) {
-        return None;
-    }
-    let mut cmd = Command::new("/usr/bin/curl");
-    cmd.args([
-        "-q",
-        "--fail",
-        "--silent",
-        "--max-time",
-        "20",
-        "--connect-timeout",
-        "6",
-        "--max-filesize",
-        "134217728",
-        "--config",
-        "-",
-    ]);
-    let cfg = if local {
-        cmd.args([
-            "--insecure",
-            "--ftp-skip-pasv-ip",
-            "--noproxy",
-            "*",
-            "--ssl-reqd",
-        ]);
-        format!("user = \"bblp:{credential}\"\n")
-    } else {
-        format!("header = \"Authorization: Bearer {credential}\"\n")
-    };
-    let mut proc = cmd
-        .arg(url)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .ok()?;
-    proc.stdin.take()?.write_all(cfg.as_bytes()).ok()?;
-    let result = proc.wait_with_output().ok()?;
-    result.status.success().then_some(result.stdout)
-}
 pub fn api(token: &str, china: bool, path: &str) -> Option<Value> {
     let domain = if china { "cn" } else { "com" };
-    serde_json::from_slice(&transfer(
+    crate::http::json(
         &format!("https://api.bambulab.{domain}/v1/{path}"),
-        token,
-        false,
-    )?)
-    .ok()
+        Some(token),
+    )
 }
 fn files<'a>(d: &'a Profile, job: &Value, preview: bool) -> impl Iterator<Item = Vec<u8>> + 'a {
     let file = text(&job["file"]);
@@ -95,39 +51,55 @@ fn files<'a>(d: &'a Profile, job: &Value, preview: bool) -> impl Iterator<Item =
                 }
             })
             .collect();
-        transfer(&format!("ftps://{}:990/{encoded}", d.ip), &d.secret, true)
+        crate::platform::printer_file(&format!("ftps://{}:990/{encoded}", d.ip), &d.secret)
     })
 }
 pub fn preview(d: &Profile, job: &Value) -> Option<Vec<u8>> {
     files(d, job, true).next()
 }
 pub fn slice(d: &Profile, job: &Value) -> Option<String> {
-    for buf in files(d, job, false) {
-        let mut file = tempfile::NamedTempFile::new().ok()?;
-        file.write_all(&buf).ok()?;
-        let mut child = Command::new("/usr/bin/unzip")
-            .arg("-p")
-            .arg(file.path())
-            .arg("Metadata/slice_info.config")
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
-        let mut out = String::new();
-        let read = child
-            .stdout
-            .take()?
-            .take(2_000_000)
-            .read_to_string(&mut out);
-        let ok = child.wait().ok()?.success();
-        if ok && read.is_ok() && out.len() < 2_000_000 {
-            return Some(out);
-        }
+    files(d, job, false).find_map(|buf| slice_metadata(&buf))
+}
+fn slice_metadata(buf: &[u8]) -> Option<String> {
+    const LIMIT: u64 = 2_000_000;
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(buf)).ok()?;
+    let file = archive.by_name("Metadata/slice_info.config").ok()?;
+    if file.size() >= LIMIT {
+        return None;
     }
-    None
+    let mut xml = String::new();
+    file.take(LIMIT).read_to_string(&mut xml).ok()?;
+    (xml.len() < LIMIT as usize).then_some(xml)
 }
 
-pub fn listen(d: &Profile, mut event: impl FnMut(Option<Value>) -> bool) -> Result<()> {
+#[test]
+fn slice_metadata_is_bounded() {
+    for size in [26, 2_000_000] {
+        let mut archive = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        archive
+            .start_file(
+                "Metadata/slice_info.config",
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+        archive.write_all(&vec![b'x'; size]).unwrap();
+        let data = archive.finish().unwrap().into_inner();
+        assert_eq!(slice_metadata(&data).is_some(), size < 2_000_000);
+    }
+    assert!(slice_metadata(b"invalid").is_none());
+}
+
+pub fn listen(d: &Profile, event: impl FnMut(Option<Value>) -> bool) -> Result<()> {
+    session(d, event, None)
+}
+pub(super) fn session(
+    d: &Profile,
+    mut event: impl FnMut(Option<Value>) -> bool,
+    mut change: Option<&mut filament::Change>,
+) -> Result<()> {
+    if change.is_some() && d.mode != "LAN" {
+        return Err("Local connection required.".into());
+    }
     let local = d.mode == "LAN";
     let host = if local {
         &d.ip
@@ -156,6 +128,9 @@ pub fn listen(d: &Profile, mut event: impl FnMut(Option<Value>) -> bool) -> Resu
     stream
         .get_ref()
         .set_read_timeout(Some(Duration::from_secs(2)))?;
+    if change.is_some() {
+        media::check_serial(&stream, d)?
+    }
     let mut packet = BytesMut::new();
     let mut connect = Connect::new(format!(
         "ums-{}",
@@ -182,6 +157,13 @@ pub fn listen(d: &Profile, mut event: impl FnMut(Option<Value>) -> bool) -> Resu
     let mut full = None;
     let mut seen = Instant::now();
     while event(None) {
+        if let Some(write) = change.as_deref_mut() {
+            write.check()?;
+            if write.refresh() {
+                refresh(&request, &mut packet)?;
+                stream.write_all(&packet.split())?;
+            }
+        }
         if seen.elapsed().as_secs() > 100 {
             return Err("No fresh status".into());
         }
@@ -225,7 +207,22 @@ pub fn listen(d: &Profile, mut event: impl FnMut(Option<Value>) -> bool) -> Resu
                 Ok(Packet::Publish(p)) if p.topic == topic => {
                     if let Ok(mut msg) = serde_json::from_slice::<Value>(&p.payload) {
                         let report = msg["print"].take();
-                        if report.is_object()
+                        if let Some(write) = change.as_deref_mut() {
+                            if full.is_some() && !p.retain {
+                                if let Some(payload) = write.on_report(&report, &d.model)? {
+                                    Publish::new(
+                                        &request,
+                                        QoS::AtMostOnce,
+                                        serde_json::to_vec(&payload)?,
+                                    )
+                                    .write(&mut packet)
+                                    .map_err(|_| "Invalid filament request")?;
+                                }
+                                if write.confirmed {
+                                    return Ok(());
+                                }
+                            }
+                        } else if report.is_object()
                             && (report["command"] == "push_status"
                                 || report["gcode_state"].is_string())
                         {

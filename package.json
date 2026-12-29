@@ -10,14 +10,20 @@
     "frontend": "vite --host 127.0.0.1 --port 1420 --strictPort",
     "compile": "vite build",
     "mock": "npm run frontend -- --mode mock",
-    "check": "svelte-check --tsconfig ./tsconfig.json && cargo check --manifest-path src-tauri/Cargo.toml",
+    "check": "npm run version:check && svelte-check --tsconfig ./tsconfig.json && cargo check --manifest-path src-tauri/Cargo.toml",
     "test": "node --test tests/*.test.mjs && cargo test --manifest-path src-tauri/Cargo.toml",
     "test:ui": "node tests/browser.mjs",
     "build": "tauri build --bundles app --features custom-protocol",
-    "package": "tauri build --bundles app,dmg --features custom-protocol",
+    "package": "node scripts/package-mac.mjs",
     "test:native": "tauri build --debug --no-bundle --features custom-protocol,smoke && src-tauri/target/debug/ums",
     "test:lan": "node tests/printer-lan.mjs",
-    "test:video": "node tests/video.mjs"
+    "test:video": "node tests/video.mjs",
+    "version:check": "node scripts/version.mjs check",
+    "version:set": "node scripts/version.mjs set",
+    "build:macos": "npm run package",
+    "release:macos": "npm run version:check && npm run package && node scripts/release.mjs",
+    "test:installer": "bash tests/installer.sh",
+    "test:release": "npm run release:macos && npm run test:installer"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.4",

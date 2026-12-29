@@ -18,6 +18,7 @@ export type Printer = {
   china?: boolean
   ip: string
   feeds: Record<string, string>
+  sync?: Record<string, { state: 'pending' | 'confirmed' | 'unconfirmed'; message: string }>
   status: {
     plate?: string
     start?: string
@@ -39,7 +40,10 @@ export type Printer = {
     right?: Head
     units?: number
     models?: Record<number, string>
-    trays?: Record<string, { material?: string; color?: string; empty?: boolean }>
+    trays?: Record<
+      string,
+      { material?: string; color?: string; empty?: boolean; rfid?: boolean; reading?: boolean }
+    >
     warning?: string
   }
 }
@@ -75,4 +79,16 @@ export function slots(d: Printer) {
       })
   }
   return list
+}
+
+export function supportsWrite(d: Printer, slot: string) {
+  if (slot === 'ext') return true
+  if (d.model !== 'X2D') return false
+  if (slot === 'ext2') return true
+  const unit = Math.floor(Number(slot.slice(1)) / 4)
+  return (
+    slot.startsWith('a') &&
+    d.status.models?.[unit] === 'AMS 2 Pro' &&
+    !!((d.status.units ?? 0) & (1 << unit))
+  )
 }

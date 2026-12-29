@@ -54,6 +54,7 @@ export function read(): Library {
     }
   })
   lib.history = lib.spools.map(opening)
+  localStorage.setItem(key, JSON.stringify(lib))
   return lib
 }
 export function save(lib: Library, change: Change) {

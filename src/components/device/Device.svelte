@@ -4,6 +4,7 @@
     devices,
     discover,
     slots,
+    supportsWrite,
     type Fleet,
     type Printer,
     type AccountPrinter,
@@ -70,9 +71,21 @@
           slot,
           x: active.find((x) => x.id === printer.feeds[slot.id]),
           tray: status.trays?.[slot.id],
+          result: printer.sync?.[slot.id],
         }))
       : [],
   )
+  const syncing = $derived(
+    Object.values(printer?.sync ?? {}).some((result) => result.state === 'pending'),
+  )
+  function assign(slot: string, spool: string) {
+    return refresh('link', {
+      serial: printer.serial,
+      slot,
+      spool,
+      sync: !!spool && supportsWrite(printer, slot) && !printer.status.trays?.[slot]?.rfid,
+    })
+  }
   let swipe = 0
   let generation = 0
   async function refresh(op = 'list', arg: Record<string, unknown> = {}) {
@@ -234,9 +247,10 @@
           </section>
           <section>
             <h2>Loaded filament</h2>
-            <p>Link each feed to its library spool before printing.</p>
-            {#each feeds as { slot, x, tray }}
+            <p>Select the library spool in each loaded position.</p>
+            {#each feeds as { slot, x, tray, result }}
               <button
+                disabled={pending || syncing}
                 class="feed"
                 onclick={() => {
                   source = slot.id
@@ -255,10 +269,26 @@
                   <small>
                     {slot.label}
                     {tray?.empty ? '· Empty' : tray?.material ? '· ' + tray.material : ''}
+                    {tray?.rfid ? '· RFID' : ''}
                   </small>
                   <b>{x ? x.name : 'Select spool'}</b>
                 </span><span>{x ? grams(x.remaining) : '↗'}</span>
               </button>
+              {#if result && x}
+                <div
+                  class={{ syncNote: true, confirmed: result.state === 'confirmed' }}
+                  role="status"
+                >
+                  <span>{result.message}</span>
+                  {#if result.state === 'unconfirmed'}<button
+                      class="pill"
+                      disabled={syncing || pending}
+                      onclick={() => assign(slot.id, x.id)}
+                    >
+                      Retry
+                    </button>{/if}
+                </div>
+              {/if}
             {/each}
           </section>
         </div>
@@ -456,26 +486,30 @@
   {:else if pane === 'link'}
     <h2 id="deviceTitle">Select filament</h2>
     <p>{printer.name} · {slots(printer).find((s) => s.id === source)?.label}</p>
+    {#if status.trays?.[source]?.rfid}
+      <p>The AMS manages this RFID spool. Selecting a spool links it in UMS only.</p>
+    {:else if supportsWrite(printer, source)}
+      {#if status.trays?.[source]?.empty}<p>
+          This slot is empty. Load a spool and wait for the AMS to detect it.
+        </p>{/if}
+      <p>
+        Choosing a spool sends its material, colour and nozzle temperature range to the idle printer
+        over LAN. Finish loading first. Unlinking only clears the UMS assignment.
+      </p>
+    {:else}<p>AMS assignments are saved in UMS only.</p>{/if}
     <label class="search">
       <input type="search" placeholder="Search your library" bind:value={query} />
     </label>
     <div class="options">
       {#each matches as x}
-        <button
-          class="feed"
-          disabled={pending}
-          onclick={() => refresh('link', { serial: printer.serial, slot: source, spool: x.id })}
-        >
+        <button class="feed" disabled={pending} onclick={() => assign(source, x.id)}>
           <i class="unlinked" style:background={x.color}></i><span>
             <b>{x.name}</b><small>{x.brand} · {x.material}</small>
           </span><span>{grams(x.remaining)}</span>
         </button>
       {:else}<p>No matching spools. Add a spool under Filaments.</p>{/each}
     </div>
-    {#if printer.feeds[source]}<button
-        class="pill"
-        onclick={() => refresh('link', { serial: printer.serial, slot: source, spool: '' })}
-      >
+    {#if printer.feeds[source]}<button class="pill" onclick={() => assign(source, '')}>
         Unlink spool
       </button>{/if}
   {:else if pane === 'manual'}
@@ -567,6 +601,27 @@
   .records,
   .dashboard > p {
     grid-column: 1/-1;
+  }
+  .syncNote {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--bone);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .syncNote.confirmed {
+    background: none;
+    padding: 0;
+    color: var(--ash);
+  }
+  .syncNote.confirmed span::before {
+    content: '✓ ';
+    color: #15965e;
   }
   .machine {
     display: contents;

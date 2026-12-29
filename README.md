@@ -20,7 +20,7 @@ UMS is a macOS app for tracking physical filament spools, remaining weight and i
 Open **Device → Add device**. Choose a name, model and connection. Each printer runs its own status subscription while UMS is open, including when you switch tabs. Use **Connection settings** on the selected printer to replace credentials, change connection type or remove it.
 
 - **LAN** uses the printer's local IPv4 address, serial number and access code. Enable the printer's local access and developer settings if required. Only use trusted local networks. LAN MQTT and FTPS accept self-signed printer certificates.
-- **Cloud** uses a Bambu access token and account region. Choose **Find account printers** and select the device. Re-enter an expired token in Connection settings. The unofficial Bambu interface can change and Bambu's terms may restrict use. Cloud connections verify server certificates. UMS reads printer data and provides no printer controls.
+- **Cloud** uses a Bambu access token and account region. Choose **Find account printers** and select the device. Re-enter an expired token in Connection settings. The unofficial Bambu interface can change and Bambu's terms may restrict use. Cloud connections verify server certificates. Cloud monitoring is read-only. External spool and X2D AMS 2 Pro settings travel over a separate direct LAN connection when available.
 
 UMS stores printer tokens, camera credentials and LAN access codes in an owner-only file called `printer-profiles.json` under its application data folder. The file is unencrypted. Removing a device deletes its saved profile. Never share that file.
 
@@ -39,7 +39,11 @@ The **3D model** tab reads the current sliced file over local FTPS and follows t
 
 ### Print tracking
 
-Under **Loaded filament**, select each spool before starting a job. UMS displays external feeds by default and adds trays when the printer reports an AMS. Linking a library spool records its identity locally and never operates the printer. Remove an existing link before assigning that spool elsewhere.
+Under **Loaded filament**, select each spool before starting a job. UMS displays external feeds by default and adds trays when the printer reports an AMS. Remove an existing link before assigning that spool elsewhere.
+
+1. Finish unloading and loading the filament on the printer. While idle, open **Device → Loaded filament**. Select the external position or the X2D’s specific **AMS 2 Pro** slot (A1–A4 on the first unit) and choose the matching library spool.
+2. UMS saves the link and sends the material preset, colour and nozzle temperature range over local MQTT. This changes spool metadata only. It does not drive the extruder or start heating. The printer must report the selected AMS 2 Pro slot as loaded and ready. UMS leaves RFID-managed spools, other AMS types and unlinking local to the library.
+3. Wait for confirmation. If UMS reports that it only saved the link, check the printer display before using **Retry**. A Cloud-connected printer must also allow local MQTT on the same network. Some firmware requires LAN Only and Developer Mode, which can disable Cloud services. UMS never changes those modes. A failed attempt is never replayed on reconnect.
 
 UMS tracks jobs it sees in progress. It ignores an old finished report at first connection. On successful completion, it checks matching Cloud task weights or the LAN printer's sliced 3MF over FTPS. LAN files must be accessible, within 128 MiB and contain per-material slice metadata. Cloud lookups retry for up to three minutes. If weights or routes are missing, or a link changed during printing, use **Recent prints → Review usage** to enter grams per spool. Only one settlement can succeed. UMS caps each deduction at the remaining balance. Failed and stopped prints are recorded without a deduction.
 
@@ -49,7 +53,17 @@ The 15-entry history is shared across printers. Older print entries expire, incl
 
 The packaged app runs on macOS without a separate server. The local package was tested on Apple Silicon. To build from source use macOS with Xcode Command Line Tools, stable Rust with Cargo, Node.js 24 or newer and npm. The browser test also uses an installed copy of Google Chrome.
 
-## Setup
+## Install on an Apple Silicon Mac
+
+Once a stable release is published, use the DMG from [GitHub Releases](https://github.com/TotallyIndecisive/UMS/releases/latest) or the matching Terminal installer. No Node or Rust installation is needed to run the packaged app.
+
+```sh
+curl -fsSL https://github.com/TotallyIndecisive/UMS/releases/latest/download/install.sh | bash
+```
+
+This runs a script from the release. You can download and review it first. It verifies the version-specific ZIP and app signature and installs in `~/Applications` without sudo. Quit UMS and use `bash -s -- --replace` in place of `bash` for an intentional replacement. Back up your library before changing versions. Ad hoc builds do not establish publisher identity and macOS may block them. See [release and testing instructions](docs/releases.md).
+
+## Setup from source
 
 ```sh
 git clone https://github.com/TotallyIndecisive/UMS.git
@@ -72,10 +86,12 @@ This opens the desktop app and starts the local development server. The first Ru
 | `npm run check` | Check Svelte, TypeScript and Rust |
 | `npm test` | Run inventory and database tests |
 | `npm run test:ui` | Test the interface in a fresh Chrome profile |
-| `npm run test:lan` | Exercise local MQTT over TLS using a loopback simulator on port 8883 |
+| `npm run test:lan` | Check status, external spools and AMS settings against a loopback TLS simulator on port 8883 |
 | `npm run test:native` | Build and run an offline debug WebView with a temporary SQLite library |
 | `npm run build` | Build the standalone Mac application |
-| `npm run package` | Build the application and disk image for the current architecture |
+| `npm run package` | Build the Apple Silicon app and disk image |
+| `npm run version:check` | Validate the shared version and lockfiles |
+| `npm run test:release` | Stage local release assets and test the installer with a disposable home directory |
 
 Find the results under `src-tauri/target/release/bundle/`. If the original app is installed, open the new build directly from this folder to avoid replacing a same-named application.
 
@@ -95,13 +111,13 @@ The library works offline without an account or printer. Settings controls the c
 
 ## How it works
 
-Svelte and TypeScript render the library. Tauri passes edits to Rust, which checks quantities, names and balances and saves the change and any weight adjustment together in SQLite. Each spool has an independent ID. The application rejects stale edits from another window. Reopen the app to refresh before retrying.
+Svelte and TypeScript render the library. The desktop entry point starts the shared Rust library in `src-tauri/src/lib.rs`. Rust handles HTTPS and ZIP reading. Mac FTPS, FFmpeg and system URL opening are isolated in `src-tauri/src/platform/macos.rs`. Tauri passes edits to Rust, which checks quantities, names and balances and saves the change and any weight adjustment together in SQLite. Each spool has an independent ID. The application rejects stale edits from another window. Reopen the app to refresh before retrying.
 
 ## Limitations and roadmap
 
 Temperature presets are starting values. Check the material manufacturer's recommendations. Deleting a spool deletes its history. Archive an empty spool to retain it.
 
-Monitoring ends when the app quits. Print data from the printer and Cloud may be incomplete. The development DMG has no Developer ID signature or Apple notarisation.
+Android is planned. The Mac checks for updates only when you click Check for updates in Settings → About. Monitoring ends when the app quits. Print data from the printer and Cloud may be incomplete. The development DMG has no Developer ID signature or Apple notarisation.
 
 ## Licence
 

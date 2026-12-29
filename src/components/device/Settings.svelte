@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appVersion, isNewer } from '../../services/version'
   import { invoke } from '@tauri-apps/api/core'
   import type { Snippet } from 'svelte'
   import type { Fleet, Printer, Camera } from '../../services/devices'
@@ -60,8 +61,7 @@
         message = 'No published macOS release found.'
         return
       }
-      const [major, minor, patch] = latest.split('.').map(Number)
-      if (major > 0 || minor > 1 || (minor === 1 && patch > 0)) {
+      if (isNewer(latest)) {
         release = latest
         message = 'Version ' + latest + ' available.'
       } else message = 'You have the latest version.'
@@ -178,8 +178,8 @@
         <section class="prefCard">
           <h3>Cloud limitations</h3>
           <p>
-            Cloud is view-only. Spool assignments change your local library. Some local prints lack
-            Cloud weight data.
+            Cloud is view-only. External spool and X2D AMS 2 Pro selections also try a direct LAN
+            update. The printer must allow local commands. Some local prints lack Cloud weight data.
           </p>
           <p>
             Camera and print file access require the same network as your printer. This unofficial
@@ -311,7 +311,7 @@
       {:else}
         <section class="prefCard">
           <h3>Update My Spool</h3>
-          <small>macOS · v0.1.0</small>
+          <small>macOS · v{appVersion}</small>
           <div class="prefRow">
             <div>
               Software updates

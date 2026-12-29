@@ -4,6 +4,11 @@
 
 ### Added
 
+- Shared Rust entry point, portable HTTPS and ZIP reading, and separate Mac integrations.
+- Single release version with npm, Tauri, Cargo and Git tag checks.
+- GitHub Actions verification, dry runs, release notes, DMG, ZIP, checksums and a Terminal installer.
+- X2D AMS 2 Pro library selections update the selected tray over local MQTT, with confirmation and retry. Empty and RFID-managed positions are protected.
+- External spool selections send material, colour and nozzle temperature settings to an idle A1 mini or X2D over LAN, with printer confirmation and manual retry.
 - Standalone macOS filament library built with Tauri, Rust, SQLite, Svelte and TypeScript.
 - Material groups, search, filters, grid and list views, dark mode and currency preferences.
 - Spool creation, editing, duplication, colour selection, print temperature ranges and empty spool archiving.
@@ -18,6 +23,7 @@
 
 ### Known limits
 
+- Apple Silicon macOS only. Update checks remain manual.
 - Automatic deductions require confirmed source mappings and available print weights.
 - Camera and automatic preview access require local connectivity. X2D and Tapo video require FFmpeg.
 - The local Mac build is for testing and has not been notarised.

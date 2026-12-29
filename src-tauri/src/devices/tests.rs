@@ -166,11 +166,31 @@ fn simulated_lan() -> Result<()> {
     assert_eq!(status["bed"], 55);
     assert_eq!(status["state"], "RUNNING");
     assert_eq!(status["units"], 0);
+    for (model, slot) in [
+        ("A1 mini", "ext"),
+        ("X2D", "ext"),
+        ("X2D", "ext2"),
+        ("X2D", "a0"),
+        ("X2D", "a1"),
+        ("X2D", "a2"),
+        ("X2D", "a3"),
+        ("X2D", "a6"),
+    ] {
+        d.model = model.into();
+        let mut change = filament::Change::new(
+            &json!({"brand":"Anycubic","material":"PLA Basic","color":"#1188ee","temps":[190,230,45,65]}),
+            filament::target(model, slot).unwrap(),
+            Arc::new(AtomicBool::new(true)),
+        )?;
+        transport::session(&d, |_| true, Some(&mut change))?;
+        assert!(change.confirmed);
+    }
     Ok(())
 }
 
 #[test]
 fn camera_storage_and_isolation() -> Result<()> {
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir()?;
     let mut d = sample();
@@ -192,6 +212,7 @@ fn camera_storage_and_isolation() -> Result<()> {
     edit["name"] = json!("Desk");
     command(dir.path(), &fleet, "camera", edit)?;
     let path = dir.path().join("printer-profiles.json");
+    #[cfg(unix)]
     assert_eq!(fs::metadata(&path)?.permissions().mode() & 0o777, 0o600);
     let stored: Vec<Profile> = serde_json::from_slice(&fs::read(&path)?)?;
     assert_eq!(stored[0].cameras[0].password, "private-camera-password");
@@ -211,4 +232,47 @@ fn video_reports_only_expose_local_address() {
     assert!(!status.to_string().contains("hidden"));
     report::merge(&mut status, &json!({"ipcam":{"rtsp_url":"disable"}}));
     assert_eq!(status["videoDisabled"], true);
+}
+
+#[test]
+fn offline_link_retry_and_unlink() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut d = sample();
+    d.mode = "Cloud".into();
+    d.uid = "1".into();
+    d.secret.clear();
+    store(dir.path(), &[d.clone()])?;
+    let fleet = Fleet::default();
+    let db = database::open(dir.path())?;
+    let spool = json!({"id":"blue","name":"Ocean","material":"PLA Basic","brand":"Generic","color":"#1188ee","temps":[190,230,45,65],"archived":false});
+    db.execute("INSERT INTO spools VALUES('blue',?1)", [spool.to_string()])?;
+    let link = json!({"serial":d.serial,"slot":"ext2","spool":"blue","sync":true});
+    let first = command(dir.path(), &fleet, "link", link.clone())?;
+    assert_eq!(first["devices"][0]["feeds"]["ext2"], "blue");
+    db.execute("INSERT INTO active_jobs VALUES(?1,'{}')", [&d.serial])?;
+    for attempt in 0..2 {
+        for _ in 0..100 {
+            let list = command(dir.path(), &fleet, "list", json!({}))?;
+            if list["devices"][0]["sync"]["ext2"]["state"] == "unconfirmed" {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        let list = command(dir.path(), &fleet, "list", json!({}))?;
+        assert_eq!(list["devices"][0]["sync"]["ext2"]["state"], "unconfirmed");
+        if attempt == 0 {
+            command(dir.path(), &fleet, "link", link.clone())?;
+        }
+    }
+    let job: String = db.query_row("SELECT job FROM active_jobs", [], |row| row.get(0))?;
+    assert_eq!(job, "{}");
+    let end = command(
+        dir.path(),
+        &fleet,
+        "link",
+        json!({"serial":d.serial,"slot":"ext2","spool":"","sync":true}),
+    )?;
+    assert_eq!(end["devices"][0]["feeds"], json!({}));
+    assert_eq!(end["devices"][0]["sync"], json!({}));
+    Ok(())
 }

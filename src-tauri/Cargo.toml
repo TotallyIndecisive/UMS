@@ -3,6 +3,10 @@ name = "ums"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
+[lib]
+name = "ums_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 [dependencies]
@@ -17,6 +21,8 @@ mqttbytes = "0.6.0"
 bytes = "1.12.2"
 roxmltree = "0.21.3"
 tempfile = "3"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 time = { version = "0.3", features = ["parsing"] }
 
 [features]

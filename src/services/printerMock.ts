@@ -1,4 +1,5 @@
-import type { Fleet, Printer } from './devices'
+import { read } from './mock'
+import { supportsWrite, type Fleet, type Printer } from './devices'
 const base = { connection: 'Online', state: 'IDLE', wifi: '−52 dBm', bed: 27 }
 let devices: Printer[] = [
   {
@@ -23,7 +24,12 @@ let devices: Printer[] = [
       models: { 0: 'AMS 2 Pro' },
       left: { temp: 34 },
       right: { temp: 36 },
-      trays: { a0: { material: 'PLA', color: '222222' } },
+      trays: {
+        a0: { material: 'PLA', color: '222222' },
+        a1: { empty: true },
+        a2: { material: 'PLA', color: 'ffffff' },
+        a3: { material: 'PETG', rfid: true, color: 'ffaa00' },
+      },
     },
   },
 ]
@@ -66,6 +72,29 @@ export function fixture(op: string, arg: Record<string, unknown>): Fleet {
     }
   }
   if (op === 'logout' && selected) selected.status = { connection: 'Signed out' }
-  if (op === 'link' && selected) selected.feeds[String(arg.slot)] = String(arg.spool)
+  if (op === 'link' && selected) {
+    const slot = String(arg.slot)
+    selected.feeds[slot] = String(arg.spool)
+    const sync = (selected.sync ??= {})
+    delete sync[slot]
+    const spool = read().spools.find((x) => x.id === arg.spool)
+    if (arg.sync && spool && supportsWrite(selected, slot)) {
+      if (selected.status.trays?.[slot]?.empty)
+        sync[slot] = {
+          state: 'unconfirmed',
+          message: 'Saved in UMS. This AMS slot is empty. Load the spool, then retry.',
+        }
+      else if (selected.status.connection !== 'Online' || selected.status.state !== 'IDLE')
+        sync[slot] = { state: 'unconfirmed', message: 'Saved in UMS. Reconnect an idle printer.' }
+      else {
+        const trays = (selected.status.trays ??= {})
+        trays[slot] = { material: spool.material.split(' ')[0], color: spool.color.slice(1) }
+        sync[slot] = {
+          state: 'confirmed',
+          message: 'Simulated printer confirmed the filament settings.',
+        }
+      }
+    }
+  }
   return { devices: structuredClone(devices), history: [], revision: -1 }
 }

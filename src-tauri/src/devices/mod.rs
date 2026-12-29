@@ -1,4 +1,5 @@
 mod cameras;
+mod filament;
 mod jobs;
 pub mod media;
 mod report;
@@ -9,7 +10,6 @@ use serde_json::{json, Value};
 use std::{
     fs,
     io::Write,
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -89,6 +89,7 @@ struct Worker {
     profile: Profile,
     alive: Arc<AtomicBool>,
     status: Arc<Mutex<Value>>,
+    sync: Arc<Mutex<Value>>,
 }
 impl Drop for Worker {
     fn drop(&mut self) {
@@ -137,6 +138,7 @@ fn resolve(dir: PathBuf, d: Profile, job: Value, alive: Arc<AtomicBool>) {
 fn start(dir: &Path, profile: Profile) -> Worker {
     let worker = Worker {
         profile: profile.clone(),
+        sync: Arc::new(Mutex::new(json!({}))),
         alive: Arc::new(AtomicBool::new(true)),
         status: Arc::new(Mutex::new(json!({"connection":"Connecting"}))),
     };
@@ -214,15 +216,10 @@ fn start(dir: &Path, profile: Profile) -> Worker {
     worker
 }
 fn store(dir: &Path, profiles: &[Profile]) -> Result<()> {
-    let tmp = dir.join(format!("{}.tmp", uuid::Uuid::new_v4()));
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&tmp)?;
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
     file.write_all(&serde_json::to_vec(profiles)?)?;
-    file.sync_all()?;
-    fs::rename(tmp, dir.join("printer-profiles.json"))?;
+    file.as_file().sync_all()?;
+    file.persist(dir.join("printer-profiles.json"))?;
     Ok(())
 }
 fn command(dir: &Path, fleet: &Fleet, op: &str, arg: Value) -> Result<Value> {
@@ -311,26 +308,70 @@ fn command(dir: &Path, fleet: &Fleet, op: &str, arg: Value) -> Result<Value> {
         "link" => {
             let slot = text(&arg["slot"]);
             let spool = text(&arg["spool"]);
-            if !workers.iter().any(|w| w.profile.serial == serial) {
-                return Err("Select a printer.".into());
+            let worker = workers
+                .iter()
+                .find(|w| w.profile.serial == serial)
+                .ok_or("Select a printer.")?;
+            let target = filament::target(&worker.profile.model, &slot);
+            if target.is_none() && filament::ams_index(&slot).is_none() {
+                return Err("Unknown printer feed.".into());
+            }
+            if worker
+                .sync
+                .lock()
+                .unwrap()
+                .as_object()
+                .unwrap()
+                .values()
+                .any(|v| v["state"] == "pending")
+            {
+                return Err("Wait for the printer update to finish.".into());
             }
             let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-            tx.execute(
-                "DELETE FROM feeds WHERE serial=?1 AND slot=?2",
-                [&serial, &slot],
-            )?;
+            let mut change = None;
             if !spool.is_empty() {
-                tx.execute(
-                    "INSERT INTO feeds VALUES(?1,?2,?3)",
-                    [&serial, &slot, &spool],
-                )
-                .map_err(|_| "Spool already assigned. Unlink it first.")?;
+                let raw: String =
+                    tx.query_row("SELECT details FROM spools WHERE id=?1", [&spool], |r| {
+                        r.get(0)
+                    })?;
+                let details: Value = serde_json::from_str(&raw)?;
+                if details["archived"] == true {
+                    return Err("Restore the spool before linking it.".into());
+                }
+                if let Some(id) = target.filter(|_| arg["sync"] == true) {
+                    change = Some((id, details))
+                }
             }
-            tx.execute(
-                "UPDATE active_jobs SET job=json_set(job,'$.review',json('true')) WHERE serial=?1",
-                [&serial],
-            )?;
+            let same = jobs::feeds(&tx, &serial)?[&slot] == spool;
+            if !same {
+                tx.execute(
+                    "DELETE FROM feeds WHERE serial=?1 AND slot=?2",
+                    [&serial, &slot],
+                )?;
+                if !spool.is_empty() {
+                    tx.execute(
+                        "INSERT INTO feeds VALUES(?1,?2,?3)",
+                        [&serial, &slot, &spool],
+                    )
+                    .map_err(|_| "Spool already assigned. Unlink it first.")?;
+                }
+                tx.execute(
+                    "UPDATE active_jobs SET job=json_set(job,'$.review',json('true')) WHERE serial=?1",
+                    [&serial],
+                )?;
+            }
             tx.commit()?;
+            if let Some((destination, details)) = change {
+                filament::schedule(dir, worker, slot, destination, details)
+            } else {
+                worker
+                    .sync
+                    .lock()
+                    .unwrap()
+                    .as_object_mut()
+                    .unwrap()
+                    .remove(&slot);
+            }
         }
         "manual" => {
             let lines: Vec<(String, i64)> = serde_json::from_value(arg["lines"].clone())?;
@@ -342,7 +383,7 @@ fn command(dir: &Path, fleet: &Fleet, op: &str, arg: Value) -> Result<Value> {
     let mut devices = vec![];
     for w in workers.iter() {
         let d = &w.profile;
-        devices.push(json!({"serial":d.serial,"name":d.name,"mode":d.mode,"model":d.model,"ip":d.ip,"cameras":cameras::list(d),"china":d.china,"status":*w.status.lock().unwrap(),"feeds":jobs::feeds(&db,&d.serial)?}));
+        devices.push(json!({"serial":d.serial,"name":d.name,"mode":d.mode,"model":d.model,"ip":d.ip,"cameras":cameras::list(d),"china":d.china,"status":*w.status.lock().unwrap(),"sync":*w.sync.lock().unwrap(),"feeds":jobs::feeds(&db,&d.serial)?}));
     }
     let revision: i64 = db.query_row("SELECT revision FROM settings", [], |r| r.get(0))?;
     Ok(json!({"devices":devices,"history":jobs::history(&db)?,"revision":revision}))

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { appVersion } from './services/version'
   import { onMount, tick } from 'svelte'
   import Device from './components/device/Device.svelte'
   let page = $state('library')
@@ -353,7 +354,7 @@
       {/each}
     </div>
     <footer>
-      <span>UMS &nbsp; / &nbsp; v0.1.0 {mock ? ' · Mock library' : ''}</span><button
+      <span>UMS &nbsp; / &nbsp; v{appVersion} {mock ? ' · Mock library' : ''}</span><button
         onclick={() => reset(!archive)}
       >
         {archive ? 'Back to library' : 'Archived (' + (lib.spools.length - active.length) + ')'} ↗

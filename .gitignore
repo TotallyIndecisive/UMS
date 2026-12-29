@@ -29,10 +29,10 @@ printer-settings.json
 *.p8
 *.p12
 *.pfx
+*.provisionprofile
 *.keystore
 *.jks
 *.mobileprovision
-*.provisionprofile
 *.keychain*
 id_rsa*
 id_ed25519*
@@ -89,3 +89,15 @@ UMS-[0-9]*-*.json
 db.json
 library.json
 printer-profiles.json
+
+# Local release staging, Apple credentials and future Android builds
+/release/
+*.cer
+*.entitlements.local
+*.apk
+*.aab
+**/keystore.properties
+**/local.properties
+.gradle/
+.cxx/
+*.p12.base64

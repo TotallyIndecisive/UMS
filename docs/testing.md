@@ -25,3 +25,11 @@ Run `npm run test:video` for loopback TLS, RTSP and RTSPS readers. Use `npm run 
 2. Check built-in feeds separately. On the X2D toggle local live view in printer settings and retry. No change to Cloud mode is necessary.
 3. Add two cameras named cam to the A1 mini in Settings. Verify cam and cam[2], edit a name with a blank password, restart and check the feed again. Remove one camera. The X2D should never offer either external feed.
 4. Switch printers and leave Device while watching video. Check that the old stream closes. Verify passwords are absent from exported library JSON.
+
+### External spool and AMS 2 Pro synchronisation
+
+Run `npm run test:lan` to check all three external positions, AMS A1–A4 and B3 on a second AMS against a simulated TLS MQTT printer. `npm test` covers the busy, empty sensor, refused, unconfirmed, offline and retry paths. Browser mock confirmations are simulated.
+
+For a manual hardware test, finish loading on the printer, choose its external spool in UMS and compare the colour and material on the printer display. Verify that the other X2D external feed and AMS entries stay unchanged. A Cloud profile can show live temperatures even when local MQTT commands are unavailable. In that case, expect a saved library link and a Retry button. Do not enable a different connection mode mid-print.
+
+For the X2D, insert an untagged spool into the AMS 2 Pro and wait for detection. While the printer is idle, choose that slot in Loaded filament and select the matching library spool. Compare the material and colour on the printer display. Check the neighbouring trays and external positions are unchanged. Unlinking only removes the UMS assignment. Ensure RFID-managed spools remain under AMS control.

@@ -1,4 +1,4 @@
-// Minimal TLS fixture for the read-only MQTT session. No real printer credentials.
+// Minimal TLS fixture for the MQTT monitor, external spools and AMS tray settings. No real printer credentials.
 import { createServer } from 'node:tls'
 import { execFileSync, spawn } from 'node:child_process'
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
@@ -13,10 +13,12 @@ const topic = 'device/TEST123456/report'
 function report(fields) {
   const data = Buffer.from(JSON.stringify({ print: { command: 'push_status', ...fields } }))
   const length = data.length + topic.length + 2
-  assert.ok(length < 128)
-  return Buffer.concat([Buffer.from([48, length, 0, topic.length]), Buffer.from(topic), data])
+  const size = length < 128 ? [length] : [128 | (length & 127), length >> 7]
+  return Buffer.concat([Buffer.from([48, ...size, 0, topic.length]), Buffer.from(topic), data])
 }
-let server
+let server,
+  connection = 0,
+  writes = 0
 try {
   execFileSync(
     'openssl',
@@ -33,16 +35,24 @@ try {
       '-days',
       '1',
       '-subj',
-      '/CN=TestPrinter',
+      '/CN=TEST123456',
     ],
     { stdio: 'ignore' },
   )
   server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (socket) => {
+    const index = connection++
+    const ams = index >= 4
+    const unit = index === 8 ? 1 : 0
+    const slot = index === 8 ? 2 : index - 4
     let input = Buffer.alloc(0)
     socket.on('data', (chunk) => {
       input = Buffer.concat([input, chunk])
-      while (input.length >= 2 && input.length >= input[1] + 2) {
-        const packet = input.subarray(0, input[1] + 2)
+      while (input.length >= 2) {
+        const header = input[1] & 128 ? 3 : 2
+        if (input.length < header) return
+        const length = header + (input[1] & 127) + (header === 3 ? input[2] * 128 : 0)
+        if (input.length < length) return
+        const packet = input.subarray(0, length)
         input = input.subarray(packet.length)
         switch (packet[0]) {
           case 16:
@@ -54,7 +64,62 @@ try {
             socket.write(Buffer.from([144, 3, 0, 1, 0]))
             break
           case 48:
+            assert.ok(packet.includes('device/TEST123456/request'))
+            if (packet.includes('ams_filament_setting')) {
+              writes++
+              const cmd = JSON.parse(packet.subarray(packet.indexOf(123)).toString()).print
+              assert.equal(cmd.ams_id, ams ? unit : index === 3 ? 254 : 255)
+              assert.equal(cmd.tray_id, ams ? slot : 254)
+              assert.equal(cmd.slot_id, ams ? slot : 0)
+              assert.equal(cmd.tray_color, '1188EEFF')
+              assert.equal(cmd.tray_type, 'PLA')
+              assert.equal(cmd.tray_info_idx, 'GFL99')
+              assert.equal(cmd.nozzle_temp_min, 190)
+              assert.equal(cmd.nozzle_temp_max, 230)
+              if (ams)
+                socket.write(
+                  report({
+                    ams: {
+                      ams: [
+                        {
+                          id: String(unit),
+                          tray: [{ ...cmd, command: undefined, id: String(slot) }],
+                        },
+                      ],
+                    },
+                  }),
+                )
+              else if (index === 3)
+                socket.write(report({ vir_slot: [{ ...cmd, command: undefined, id: 254 }] }))
+              else
+                socket.write(
+                  report({ command: cmd.command, sequence_id: cmd.sequence_id, result: 'SUCCESS' }),
+                )
+              break
+            }
             assert.ok(packet.includes('pushall'))
+            if (index) {
+              socket.write(
+                report({
+                  gcode_state: 'IDLE',
+                  hw_switch_state: 1,
+                  vir_slot: [{ id: 255 }, { id: 254 }],
+                  ams: {
+                    ams_exist_bits: '3',
+                    tray_exist_bits: 'ff',
+                    ams: [0, 1].map((id) => ({
+                      id: String(id),
+                      info: '03',
+                      tray: [0, 1, 2, 3].map((n) => ({
+                        id: String(n),
+                        tag_uid: '0000000000000000',
+                      })),
+                    })),
+                  },
+                }),
+              )
+              break
+            }
             socket.write(report({ gcode_state: 'RUNNING', nozzle_temper: 215, bed_temper: 53 }))
             socket.write(report({ bed_temper: 55, ams: { ams_exist_bits: '0' } }))
             break
@@ -73,6 +138,7 @@ try {
   )
   const [code] = await once(test, 'exit')
   assert.equal(code, 0)
+  assert.equal(writes, 8)
 } finally {
   server?.close()
   rmSync(dir, { recursive: true, force: true })

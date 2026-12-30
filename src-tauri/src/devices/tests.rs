@@ -276,3 +276,62 @@ fn offline_link_retry_and_unlink() -> Result<()> {
     assert_eq!(end["devices"][0]["sync"], json!({}));
     Ok(())
 }
+
+#[test]
+fn paired_x2d_lan_finishes_before_cloud() -> Result<()> {
+    use database::shared;
+    let mac = tempfile::tempdir()?;
+    let tablet = tempfile::tempdir()?;
+    let mut a = database::open(mac.path())?;
+    let mut b = database::open(tablet.path())?;
+    let mut d = sample();
+    for (i, slot) in ["a2", "ext2"].iter().enumerate() {
+        let value = json!({"id":slot,"name":slot,"material":"PLA Basic","brand":"Generic","color":"#777777","capacity":1000000,"remaining":240000,"cost":100,"plate":"Textured PEI","temps":[180,220,50,65],"archived":false});
+        database::apply(
+            &mut a,
+            mac.path(),
+            i as i64,
+            database::Change::Save(serde_json::from_value(value)?),
+        )?;
+        a.execute(
+            "INSERT INTO feeds VALUES(?1,?2,?2)",
+            [&d.serial.as_str(), slot],
+        )?;
+    }
+    let mut initial = shared::request(&b)?;
+    initial["choice"] = json!("host");
+    let first = shared::exchange(&mut a, &initial, mac.path())?;
+    shared::receive(&mut b, &initial, &first, tablet.path())?;
+    let mut lan = json!({"state":"RUNNING","start":1764200000,"lan":321});
+    let mut cloud = json!({"state":"RUNNING","start":1764200000,"task":42});
+    jobs::observe(&mut b, &d, &lan)?;
+    lan["state"] = json!("FINISH");
+    let mobile = jobs::observe(&mut b, &d, &lan)?.unwrap();
+    let usage = vec![("a2".into(), 14000), ("ext2".into(), 10000)];
+    jobs::settle(&mut b, &text(&mobile["id"]), &usage, false)?;
+    d.mode = "Cloud".into();
+    jobs::observe(&mut a, &d, &cloud)?;
+    let req = shared::request(&b)?;
+    let waiting = shared::exchange(&mut a, &req, mac.path())?;
+    shared::receive(&mut b, &req, &waiting, tablet.path())?;
+    assert_eq!(shared::request(&b)?["jobs"], req["jobs"]);
+    cloud["state"] = json!("FINISH");
+    let desktop = jobs::observe(&mut a, &d, &cloud)?.unwrap();
+    jobs::settle(&mut a, &text(&desktop["id"]), &usage, false)?;
+    let reply = shared::exchange(&mut a, &req, mac.path())?;
+    shared::receive(&mut b, &req, &reply, tablet.path())?;
+    assert_eq!(shared::request(&b)?["jobs"], json!([]));
+    for db in [&a, &b] {
+        let library = serde_json::to_value(database::load(db)?)?;
+        let spools = library["spools"].as_array().unwrap();
+        for (id, balance) in [("a2", 226000), ("ext2", 230000)] {
+            assert_eq!(
+                spools.iter().find(|s| s["id"] == id).unwrap()["remaining"],
+                balance
+            );
+        }
+        assert_eq!(library["history"].as_array().unwrap().len(), 4);
+        assert_eq!(jobs::history(db)?.len(), 1);
+    }
+    Ok(())
+}

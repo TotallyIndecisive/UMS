@@ -59,6 +59,11 @@ export function read(): Library {
 }
 export function save(lib: Library, change: Change) {
   const state: Library = JSON.parse(JSON.stringify(lib))
+  if (change.type === 'batch') {
+    state.spools.unshift(...change.value.spools)
+    state.history.push(...change.value.spools.map(opening))
+    state.products = { ...state.products, ...change.value.products }
+  }
   if (change.type === 'restore') Object.assign(state, change.value)
   if (change.type === 'settings') state.prefs = change.value
   if (change.type === 'delete') {

@@ -34,6 +34,7 @@
     cursor = $state(-1),
     filter = $state(''),
     last = item.material
+  let quantity = $state(1)
   let confirmDelete = $state(false)
   let archiveAfterSave = $state(false)
   let input: HTMLInputElement = $state()!
@@ -85,17 +86,21 @@
   }
   async function saveItem() {
     if (!valid || busy) return
-    await submit({
-      type: 'save',
-      value: {
-        ...item,
-        archived: item.archived || (archiveAfterSave && remaining === 0),
-        name: resolved,
-        capacity: Math.round(capacity * 1000),
-        remaining: Math.round(remaining * 1000),
-        cost: Math.round(cost * costScale),
-      },
-    })
+    const spool = {
+      ...item,
+      archived: item.archived || (archiveAfterSave && remaining === 0),
+      name: resolved,
+      capacity: Math.round(capacity * 1000),
+      remaining: Math.round(remaining * 1000),
+      cost: Math.round(cost * costScale),
+    }
+    if (editing || quantity === 1) return submit({ type: 'save', value: spool })
+    const spools: Spool[] = []
+    for (let i = 0; i < quantity; i++) {
+      const id = crypto.randomUUID()
+      spools.push({ ...spool, id, name: uniqueName([...lib.spools, ...spools], item.name, id) })
+    }
+    await submit({ type: 'batch', value: { spools, products: {} } })
   }
   function duplicate() {
     const copy = { ...initial, id: crypto.randomUUID(), archived: false }
@@ -268,6 +273,15 @@
             </div>
           </div>
         </div>
+        {#if !editing}<label class="wide">
+            Quantity · weights and price per spool<input
+              type="number"
+              required
+              min="1"
+              max="500"
+              bind:value={quantity}
+            />
+          </label>{/if}
         <div class="wide amounts">
           <label>
             Capacity bought<span class="numeric">
@@ -355,7 +369,7 @@
             class="primary"
             disabled={busy || !valid}
           >
-            {editing ? 'Save changes' : 'Add spool'}
+            {editing ? 'Save changes' : quantity > 1 ? 'Add ' + quantity + ' spools' : 'Add spool'}
           </button>
         </div>
       </form>

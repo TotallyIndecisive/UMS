@@ -4,6 +4,10 @@
 
 ### Added
 
+- Optional encrypted Mac and Android library sync over local Wi-Fi, QR pairing, conflict handling and queued print reports.
+- Mac-authorised print deductions with durable receipts independent of the recent print list.
+- Offline product scanning, remembered barcodes, quantity entry, editable bulk drafts and order-total splitting.
+
 - Android sliced print preview, A1 mini and X2D built-in cameras, per-printer Tapo camera settings and landscape fullscreen for models and video.
 
 - Android Device tab with LAN and Cloud monitoring, encrypted profiles, usage review, print history and confirmed local filament updates for external spools and X2D AMS 2 Pro slots.

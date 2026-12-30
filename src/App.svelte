@@ -1,7 +1,9 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
   import { appVersion } from './services/version'
-  import { onMount, tick } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
+  import { monitor } from './services/sync.svelte'
+  import Batch from './components/filament/Batch.svelte'
   import Device from './components/device/Device.svelte'
   let page = $state('library')
   let section = $state('Connected devices')
@@ -81,6 +83,10 @@
       error = String(e)
     }
   }
+  // Let library() finish any first-launch migration before opening the sync connection.
+  $effect(() => {
+    if (ready) return untrack(monitor)
+  })
   onMount(() => {
     start()
     if (!android) return
@@ -137,7 +143,9 @@
     try {
       lib = await save(lib, change)
       if (change.type !== 'settings') {
-        if (change.type === 'restore') {
+        if (change.type === 'batch') {
+          reset()
+        } else if (change.type === 'restore') {
           reset()
           page = 'library'
         } else if (change.type === 'save') reset(change.value.archived)
@@ -344,6 +352,9 @@
           </div>{/each}
       </div>
     </section>
+    <div style="display:flex;justify-content:flex-end;margin:14px 0">
+      <button id="batch" class="softButton" onclick={() => open('batch')}>Scan / bulk add +</button>
+    </div>
     <div class="toolbar">
       <div id="filters">
         {#each filters as filter}<button
@@ -462,7 +473,8 @@
   }}
 >
   <button class="close" aria-label="Close" disabled={busy} onclick={close}>×</button>
-  {#if panel === 'editor'}
+  {#if panel === 'batch'}<Batch {lib} {busy} {error} {submit} />
+  {:else if panel === 'editor'}
     <Editor {lib} initial={selected} {busy} {error} {submit} {close} />
   {/if}
 </dialog>

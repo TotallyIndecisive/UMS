@@ -2,6 +2,7 @@ mod database;
 mod devices;
 mod http;
 mod platform;
+mod sync;
 
 use database::{Change, Library};
 use std::path::PathBuf;
@@ -139,6 +140,7 @@ pub fn run() {
             devices::media::preview,
             platform::android::viewer_fullscreen,
             library,
+            sync::library_sync,
             change_library,
             export_library,
             import_json
@@ -172,6 +174,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             devices::printers,mac_release,devices::media::start_camera,devices::media::camera_frame,devices::media::stop_camera,devices::media::preview,
             library,
+            sync::library_sync,
             change_library,
             export_library,
             finish_smoke
@@ -188,6 +191,7 @@ pub fn run() {
         devices::media::stop_camera,
         devices::media::preview,
         library,
+        sync::library_sync,
         change_library,
         export_library
     ]);

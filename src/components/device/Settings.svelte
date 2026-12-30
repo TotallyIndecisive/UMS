@@ -4,6 +4,7 @@
   import type { Snippet } from 'svelte'
   import type { Fleet, Printer, Camera } from '../../services/devices'
   import { android, mock } from '../../services/storage'
+  import Sync from '../Sync.svelte'
   import Icon from '../common/Icon.svelte'
   import '../../styles/settings.css'
   let {
@@ -42,6 +43,7 @@
       'Preferences',
       'M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
     ],
+    ['Sync', 'M4 11a8 8 0 0 1 14-5l2 3m0-6v6h-6M20 13A8 8 0 0 1 6 18l-2-3m0 6v-6h6'],
     ['About', 'M12 21a9 9 0 1 1 0-18 9 9 0 1 1 0 18M12 11v5m0-9v.2'],
   ]
   let cloud = $derived(fleet.devices.filter((d) => d.mode === 'Cloud'))
@@ -306,6 +308,7 @@
             {/if}
           </section>
         {:else}<p>Add a device to configure its cameras.</p>{/each}
+      {:else if section === 'Sync'}<Sync />
       {:else if section === 'Preferences'}
         {@render librarySettings()}
       {:else}

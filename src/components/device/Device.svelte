@@ -368,7 +368,7 @@
                 {r.requested > r.used ? '(limited to balance)' : ''}
               </small>{/each}
           </div>
-        {:else}Stopped · No deduction{/if}
+        {:else if h.status === 'queued'}Queued for sync{:else}Stopped · No deduction{/if}
       </div>
     {:else}<p>Prints monitored by UMS will appear here when they end.</p>{/each}
   </section>

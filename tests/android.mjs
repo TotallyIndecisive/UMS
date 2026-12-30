@@ -1,3 +1,4 @@
+import { testBatch } from './batch.mjs'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import assert from 'node:assert/strict'
@@ -49,6 +50,8 @@ try {
     await page.waitForSelector('dialog', { state: 'hidden' })
     await tap('#settings')
     await check('prefs-' + width)
+    await tap('#sections a:has-text("Sync")')
+    await check('sync-' + width)
     await tap('#device')
     await page.waitForSelector('.dashboard .feed')
     await check('device-' + width)
@@ -136,6 +139,7 @@ try {
   await check('list-dark')
   await page.fill('input[type=search]', 'Lime test')
   assert.equal(await page.locator('.card').count(), 2)
+  await testBatch(page)
   assert.deepEqual(errors, [])
   console.log('Android library and device checks passed on nine portrait and landscape viewports')
 } finally {

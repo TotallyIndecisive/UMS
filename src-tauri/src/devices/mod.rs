@@ -1,6 +1,6 @@
 mod cameras;
 mod filament;
-mod jobs;
+pub(crate) mod jobs;
 pub mod media;
 mod report;
 mod transport;
@@ -295,7 +295,10 @@ fn command(dir: &Path, fleet: &Fleet, op: &str, arg: Value) -> Result<Value> {
             if let Some(d) = candidate.as_mut() {
                 d.cameras = workers
                     .iter()
-                    .find(|w| w.profile.serial == serial && (cfg!(target_os = "android") || d.model == "A1 mini"))
+                    .find(|w| {
+                        w.profile.serial == serial
+                            && (cfg!(target_os = "android") || d.model == "A1 mini")
+                    })
                     .map(|w| w.profile.cameras.clone())
                     .unwrap_or_default();
             }

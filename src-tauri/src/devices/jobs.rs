@@ -83,7 +83,7 @@ pub fn observe(db: &mut Connection, d: &Profile, s: &Value) -> Result<Option<Val
             job["signature"] = json!(sig)
         }
         for key in [
-            "task", "file", "title", "plate", "start", "units", "mapping",
+            "task", "lan", "file", "title", "plate", "start", "units", "mapping",
         ] {
             if !s[key].is_null() && s[key] != "" {
                 job[key] = s[key].clone()
@@ -103,6 +103,17 @@ pub fn observe(db: &mut Connection, d: &Profile, s: &Value) -> Result<Option<Val
         });
         if job["title"].is_null() {
             job["title"] = job["file"].clone()
+        }
+        if signature(&job).is_empty() && database::shared::get(&tx, "role")?.is_some() {
+            job["review"] = json!(true);
+        }
+        if database::shared::paid(&tx, &job)? {
+            database::shared::remember(&tx, &job)?;
+            tx.commit()?;
+            return Ok(None);
+        }
+        if database::shared::follower(&tx)? {
+            database::shared::queue(&tx, &job, &[], false)?;
         }
         tx.execute(
             "INSERT INTO prints VALUES(?1,?2)",
@@ -130,8 +141,22 @@ pub fn settle(db: &mut Connection, id: &str, lines: &[(String, i64)], manual: bo
     if !manual && job["review"] == true {
         return Err("Confirm this job manually.".into());
     }
+    if database::shared::paid(&tx, &job)? {
+        return Err("Already deducted on this library.".into());
+    }
+    if database::shared::follower(&tx)? {
+        database::shared::queue(&tx, &job, lines, manual)?;
+        job["status"] = json!("queued");
+        tx.execute(
+            "UPDATE prints SET job=?1 WHERE id=?2",
+            params![job.to_string(), id],
+        )?;
+        tx.commit()?;
+        return Ok(());
+    }
     job["receipt"] = database::deduct(&tx, lines)?;
     job["status"] = json!(if manual { "manual" } else { "deducted" });
+    database::shared::remember(&tx, &job)?;
     tx.execute(
         "UPDATE prints SET job=?1 WHERE id=?2",
         params![job.to_string(), id],

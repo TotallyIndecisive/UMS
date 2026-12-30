@@ -19,9 +19,11 @@ export type Library = {
   revision: number
   prefs: Preferences
   spools: Spool[]
+  products?: Record<string, Spool>
   history: Entry[]
 }
 export type Change =
+  | { type: 'batch'; value: { spools: Spool[]; products: Record<string, Spool> } }
   | { type: 'save'; value: Spool }
   | { type: 'delete'; value: string }
   | { type: 'settings'; value: Preferences }

@@ -1,3 +1,4 @@
+import { testBatch } from './batch.mjs'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
 import assert from 'node:assert/strict'
@@ -170,6 +171,7 @@ try {
   await click('button:has-text("Delete permanently")')
   await page.waitForSelector('.empty')
   await capture('ums-empty')
+  await testBatch(page)
   assert.deepEqual(errors, [])
   console.log('Inventory browser checks passed')
 } finally {

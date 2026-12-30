@@ -15,6 +15,25 @@ UMS tracks physical filament spools, remaining weight and inventory value on mac
 - Monitor A1 mini and X2D devices independently through LAN or Bambu Cloud.
 - Link physical feeds to library spools, record print usage and review the latest 15 prints across all printers.
 
+## Pair the Mac and Android libraries
+
+1. Export a JSON backup on each device under **Settings → Preferences**. Finish any active prints before pairing.
+2. Keep both apps open on the same trusted Wi-Fi. On the Mac choose **Settings → Sync → Pair Android device**. Allow local network access and incoming TCP traffic on port 49327. Keep the five-minute QR code private.
+3. On Android open **Settings → Sync**. Scan the QR or enter the code. Choose **Use Mac library** for copies of the same spools. **Merge separate spools** adds distinct Android IDs. Rename conflicting spools first. The Mac supplies currency, loaded slots and recent print history. UMS backs up the Android inventory before replacing it.
+4. Request pairing, compare the six characters on both screens and approve the matching request on the Mac. Check the last sync time on Android. Configure printer connections separately on each device.
+
+One Mac and one Android installation can sync without an internet connection. Bambu Cloud still requires internet access. Android checks every eight seconds while running and can request **Sync now**. Pause keeps the Mac responsible for deductions. If the Mac changes IP address, enter its new private IPv4 address on Android. If both devices edit a record, resolve the conflict in Sync. A newer Mac weight history takes priority over a stale edit. Rename independently created spools with the same name and retry.
+
+The Mac applies usage in one database transaction, retaining print identifiers beyond the 15 visible jobs. Android queues observations while offline. A print seen only on Android or without a reliable matching identity can need **Review usage**. Check for an existing receipt before manually recording such a print. Sync carries inventory, assignments, product mappings, currency and recent print details. Connection profiles, credentials, camera feeds, drafts and display preferences stay local. The encrypted sync message limit is 16 MiB.
+
+Before unpairing, finish syncing and check pending reports on Android. Disconnect Android first, then disconnect the Mac. Both copies resume independent monitoring. Importing a replacement library requires disconnecting first.
+
+## Scan and bulk add
+
+Open **Filaments → Scan / bulk add**. Scan a package, type its barcode, enter a Bambu colour number or add a manual row. Lookup works offline using product identifiers from the [Open Filament Database](https://openfilamentdatabase.org), manual UMS mappings and Bambu Studio colour specifications. Confirm the variant, colour, capacity, remaining grams and temperature ranges on the label. Unknown codes can be remembered after editing. Remembered products are templates. Every physical spool gets a new ID.
+
+For identical boxes, change quantity or use **Re-arm** while scanning. Choose per-row prices, a shared unit price or a total split across the order. UMS keeps the draft locally until you save. Review up to 500 spools per batch. The regular Add spool editor also supports multiple copies.
+
 ## Connect a printer
 
 Open **Device → Add device**. Choose a name, model and connection. Each printer runs its own status subscription while UMS is open, including when you switch tabs. Use **Connection settings** on the selected printer to replace credentials, change connection type or remove it.
@@ -138,7 +157,7 @@ adb -s SERIAL install -r dist-android/UMS-v0.1.0-android-arm-debug.apk
 
 Replace SERIAL with the tablet ID after enabling USB debugging and approving your Mac. The APK includes both ARM architectures and runs offline. Use `npm run build:android -- --tablet` for a faster ARM64-only build if the target supports it. Use `npm run android` for development with a connected device or emulator. The layout suite uses local Chrome with sample data.
 
-Each installation has a separate inventory. Use Settings → Preferences → Export JSON before uninstalling or changing signing keys. Import JSON previews a replacement, with a local backup before confirmation takes effect. The Mac and Android libraries do not synchronise. A completed job can affect each installation independently. Debug APKs stay local and are excluded from public releases.
+Each installation has a separate inventory. Use Settings → Preferences → Export JSON before uninstalling or changing signing keys. Import JSON previews a replacement, with a local backup before confirmation takes effect. Use Settings → Sync to pair the libraries. Unpaired installations deduct usage independently. Debug APKs stay local and are excluded from public releases.
 
 ### Connecting a printer on Android
 

@@ -55,3 +55,15 @@ For the X2D, insert an untagged spool into the AMS 2 Pro and wait for detection.
 - On Android use an active LAN print and a Cloud print on the same local network. Confirm FTPS download, plate selection, layer following, touch orbit, pinch and manual G-code and sliced 3MF loading.
 - Check A1 mini built-in video, X2D LAN Only Liveview over TLS and both C110 quality settings. Test a wrong password and network interruption. Confirm leaving Device stops playback.
 - Switch sources in fullscreen. Exit using both Back and the expand button. Check previous orientation and layer selection. Restart UMS and edit each printer connection to confirm cameras remain attached.
+
+### Shared library on Mac and Galaxy Tab A7 Lite
+
+Use disposable spools and export both libraries first. Pair between prints. Keep UMS open on both devices.
+
+1. Choose **Settings → Sync** on the Mac, start pairing and scan the code from Android. Compare the short codes before approving. Use the Mac library for an existing copy. Verify the last sync time on Android and check both balances.
+2. On Android, scan a box under **Filaments → Scan / bulk add**. Hold one code still for several seconds. Confirm it adds only one row and one spool. Try re-arming, undo, a manual code and an unknown product. Close and reopen the draft. Split £20 across three copies and check £6.67, £6.67 and £6.66. Save and verify three unique names on the Mac. Rescan to check the remembered product.
+3. Set a library spool under **Device → Loaded filament** on one device. Verify the assignment appears on the other with no second write to the printer. Confirm both profiles use the same printer serial.
+4. Record starting weights. Monitor a print on both devices. Check for one recent job and one adjustment per used spool on each device. Try a second run of the same file. Check that the second job has its own deduction. Repeat with the A1 mini and with two X2D feeds.
+5. Pause sync during a print with both monitors open. Resume after completion. Repeatedly use **Sync now**, then restart both apps and verify balances. If only the tablet saw the print, check **Review usage** against existing receipts before entering weights.
+6. Edit the same spool offline on both devices. Verify that conflicting edits require a choice and that keeping a stale tablet edit cannot overwrite a newer Mac deduction. Confirm recovery after the Mac sleeps or changes address.
+7. Once there are no pending changes, disconnect the tablet, then the Mac. Verify the old invite no longer pairs. Avoid monitoring the same print independently after disconnecting.

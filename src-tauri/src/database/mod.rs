@@ -1,3 +1,4 @@
+pub mod shared;
 use rusqlite::{params, Connection, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -43,11 +44,17 @@ pub struct Library {
     prefs: Prefs,
     spools: Vec<Spool>,
     history: Vec<Entry>,
+    #[serde(default)]
+    products: std::collections::BTreeMap<String, Spool>,
 }
 #[derive(Deserialize)]
 #[serde(tag = "type", content = "value", rename_all = "lowercase")]
 pub enum Change {
     Save(Spool),
+    Batch {
+        spools: Vec<Spool>,
+        products: std::collections::BTreeMap<String, Spool>,
+    },
     Delete(String),
     Settings(Prefs),
     Restore(Library),
@@ -57,9 +64,16 @@ pub fn open(dir: &Path) -> Result<Connection> {
     fs::create_dir_all(dir)?;
     let path = dir.join("ums.sqlite");
     let mut db = Connection::open(&path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if fs::metadata(&path)?.permissions().mode() & 0o077 != 0 {
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+        }
+    }
     db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")?;
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if version > 2 {
+    if version > 3 {
         return Err("This library requires a newer UMS version.".into());
     }
     if version == 0 {
@@ -81,6 +95,22 @@ pub fn open(dir: &Path) -> Result<Connection> {
             backup(dir, &load(&tx)?)?;
         }
         tx.execute_batch(include_str!("../../migrations/002.sql"))?;
+        tx.commit()?;
+    }
+    if version < 3 {
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? < 3 {
+            tx.execute_batch(include_str!("../../migrations/003.sql"))?;
+            for row in tx
+                .prepare("SELECT job FROM prints")?
+                .query_map([], |r| r.get::<_, String>(0))?
+            {
+                let job: serde_json::Value = serde_json::from_str(&row?)?;
+                if matches!(job["status"].as_str(), Some("manual" | "deducted")) {
+                    shared::remember(&tx, &job)?;
+                }
+            }
+        }
         tx.commit()?;
     }
     Ok(db)
@@ -113,6 +143,11 @@ pub fn load(db: &Connection) -> Result<Library> {
         prefs: serde_json::from_str(&json)?,
         spools,
         history,
+        products: if db.table_exists(None, "products")? {
+            shared::products(db)?
+        } else {
+            Default::default()
+        },
     })
 }
 
@@ -205,7 +240,12 @@ pub fn apply(db: &mut Connection, dir: &Path, revision: i64, change: Change) -> 
     }
     let prefs = match change {
         Change::Restore(incoming) => {
+            if shared::get(&tx, "role")?.is_some() {
+                return Err("Unpair before replacing a shared library.".into());
+            }
             validate(&incoming)?;
+            tx.execute("DELETE FROM products", [])?;
+            shared::save_products(&tx, &incoming.products)?;
             backup(dir, &old)?;
             tx.execute("DELETE FROM active_jobs", [])?;
             // An outstanding Cloud retry must never debit a newly restored inventory.
@@ -218,6 +258,31 @@ pub fn apply(db: &mut Connection, dir: &Path, revision: i64, change: Change) -> 
                 record(&tx, h)?;
             }
             incoming.prefs
+        }
+        Change::Batch { spools, products } => {
+            if spools.is_empty() || spools.len() > 500 {
+                return Err("Add between 1 and 500 spools.".into());
+            }
+            for s in spools {
+                if s.archived {
+                    return Err("Cannot add an archived spool.".into());
+                }
+                tx.execute(
+                    "INSERT INTO spools VALUES(?1,?2)",
+                    params![s.id, serde_json::to_string(&s)?],
+                )?;
+                record(
+                    &tx,
+                    &Entry {
+                        spool: s.id,
+                        delta: s.remaining,
+                        balance: s.remaining,
+                        recorded: SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as i64,
+                    },
+                )?;
+            }
+            shared::save_products(&tx, &products)?;
+            old.prefs
         }
         Change::Save(s) => {
             let previous = old.spools.iter().find(|x| x.id == s.id);

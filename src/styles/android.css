@@ -392,3 +392,117 @@ html.android {
     height: min(21vh, 14vw);
   }
 }
+.android #add {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  font-size: 26px;
+  justify-content: center;
+  padding: 0;
+}
+.android .dashboard,
+.android #preferences {
+  padding-bottom: 105px;
+}
+.android .dashboard {
+  gap: 12px;
+}
+.android .switcher {
+  padding: 18px 0 6px;
+}
+.android .column section,
+.android .prefCard {
+  padding: 18px;
+}
+.android .dashboard h2 {
+  font-size: 22px;
+}
+.android .dashboard .row,
+.android .prefRow,
+.android .prefHead {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.android .dashboard .pill,
+.android .switch button,
+.android .deviceDialog button,
+.android .prefActions button {
+  min-height: 44px;
+}
+.android dialog.deviceDialog {
+  width: min(96%, 540px);
+  padding: 22px;
+  overflow-wrap: anywhere;
+}
+.android .deviceDialog h2 {
+  padding-right: 40px;
+}
+.android .deviceDialog form > *,
+.android .deviceDialog .feed span,
+.android .dashboard .feed span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.android .deviceDialog .search input {
+  width: 100%;
+}
+.android #preferences .settingsLayout {
+  padding: 24px 0;
+  gap: 20px;
+}
+.android #preferences h1 {
+  font-size: 48px;
+  margin-bottom: 24px;
+}
+.android #sections a {
+  padding: 12px;
+  font-size: 14px;
+}
+.android #settingPage,
+.android .prefCard {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 850px) {
+  .android #preferences .settingsLayout {
+    display: block;
+  }
+  .android #sections {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-bottom: 24px;
+  }
+  .android .dashboard .switcher .pill {
+    padding: 9px 12px;
+    font-size: 13px;
+  }
+  .android .dashboard .switch {
+    gap: 6px;
+  }
+  .android .prefHead h2 {
+    font-size: 23px;
+  }
+}
+@media (max-width: 480px) {
+  .android dialog.deviceDialog {
+    width: 100%;
+    padding: 18px;
+  }
+  .android .deviceDialog form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .android #sections a {
+    font-size: 13px;
+    padding: 10px 6px;
+    gap: 5px;
+    min-height: 44px;
+  }
+  .android .dashboard .past {
+    flex-wrap: wrap;
+  }
+  .android .dashboard .switcher {
+    gap: 6px;
+  }
+  .android .prefCard dl {
+    grid-template-columns: 1fr;
+  }
+}

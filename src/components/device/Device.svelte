@@ -11,7 +11,7 @@
     type Print,
   } from '../../services/devices'
   import { grams, ratio, type Library } from '../../services/inventory'
-  import { load, mock } from '../../services/storage'
+  import { android, load, mock } from '../../services/storage'
   import Reel from '../filament/Reel.svelte'
   import Settings from './Settings.svelte'
   import type { Snippet } from 'svelte'
@@ -34,6 +34,7 @@
     videoSource = mode
     selected = serial
     page = 'device'
+    if (android) window.scrollTo(0, 0)
   }
 
   let fleet = $state<Fleet>({ devices: [], history: [], revision: -1 })
@@ -119,9 +120,18 @@
     }
   }
   onMount(() => {
+    function back() {
+      if (!popup.open) return
+      if (pending) history.pushState({ deviceDialog: true }, '')
+      else popup.close()
+    }
+    if (android) window.addEventListener('popstate', back)
     refresh()
     const timer = setInterval(() => refresh(), 2000)
-    return () => clearInterval(timer)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('popstate', back)
+    }
   })
   function step(n: number) {
     videoSource = 'model'
@@ -137,7 +147,9 @@
     secret = ''
     accounts = []
     await tick()
+    if (android) history.pushState({ deviceDialog: true }, '')
     popup.showModal()
+    popup.scrollTop = 0
   }
   function setup(d?: Printer, cloud = false) {
     edit = !!d
@@ -293,9 +305,9 @@
           </section>
         </div>
         <div class="column">
-          <section class="preview">
-            {#if page === 'device'}<Preview {printer} bind:source={videoSource} />{/if}
-          </section>
+          {#if !android}<section class="preview">
+              {#if page === 'device'}<Preview {printer} bind:source={videoSource} />{/if}
+            </section>{/if}
           <section>
             <small>Current print</small>
             {#if ['RUNNING', 'PAUSE', 'PREPARE', 'SLICING'].includes(status.state || '')}
@@ -362,9 +374,11 @@
   </section>
 </main>
 <dialog
+  class="deviceDialog"
   bind:this={popup}
   aria-labelledby="deviceTitle"
   onclose={() => {
+    if (android && history.state?.deviceDialog) history.back()
     pane = ''
     secret = ''
     fault = ''
@@ -433,6 +447,8 @@
         <small class="wide">
           Bambu Cloud is optional and view-only. This unofficial connection can change. Enter a
           Bambu access token, not your password. Local prints may lack weight data.
+          {#if android}Filament changes require local Wi-Fi and LAN access. Enter the printer IP if
+            automatic detection fails.{/if}
         </small>
         <label>
           Local IP (optional)<input placeholder="Auto from printer" bind:value={ip} />
@@ -480,7 +496,8 @@
   {:else if pane === 'remove'}
     <h2 id="deviceTitle">Remove device?</h2>
     <p>
-      Delete {name} and its saved connection, cameras and feed assignments? Print history stays in UMS.
+      Delete {name} and its saved connection{android ? '' : ', cameras'} and feed assignments? Print history
+      stays in UMS.
     </p>
     <button class="danger" onclick={() => refresh('remove', { serial })}>Confirm removal</button>
   {:else if pane === 'link'}

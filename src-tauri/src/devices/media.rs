@@ -17,30 +17,7 @@ fn snapshot(app: &tauri::AppHandle, serial: &str) -> Reply<(Profile, Value)> {
     let status = worker.status.lock().unwrap().clone();
     Ok((worker.profile.clone(), status))
 }
-pub(super) fn local(mut d: Profile, s: &Value) -> Reply<Profile> {
-    if d.ip.is_empty() {
-        d.ip = text(&s["localIp"])
-    }
-    if !cameras::private(&d.ip) {
-        return Err("Waiting for a local address. Set the printer IP in Connection settings or check Wi-Fi.".into());
-    }
-    if d.mode == "Cloud" {
-        if d.secret.is_empty() {
-            return Err("Reconnect Bambu Cloud first.".into());
-        }
-        let data = transport::api(&d.secret, d.china, "iot-service/api/user/bind")
-            .ok_or("Check the Bambu Cloud connection.")?;
-        d.secret = array(&data["devices"])
-            .iter()
-            .find(|v| v["dev_id"] == d.serial)
-            .map(|v| text(&v["dev_access_code"]))
-            .unwrap_or_default();
-    }
-    if d.secret.len() != 8 || !d.secret.bytes().all(|b| b.is_ascii_graphic()) {
-        return Err("Printer access code unavailable. Check connection settings.".into());
-    }
-    Ok(d)
-}
+use super::transport::{check_serial, local};
 #[tauri::command]
 pub async fn preview(app: tauri::AppHandle, serial: String) -> Reply<Response> {
     let (d, s) = snapshot(&app, &serial)?;
@@ -374,21 +351,4 @@ fn fixture_video() {
         assert!(received, "{kind} {result:?}");
         println!("{kind} received a frame");
     }
-}
-
-pub(super) fn check_serial(tls: &native_tls::TlsStream<TcpStream>, d: &Profile) -> Result<()> {
-    let cert = tls
-        .peer_certificate()?
-        .ok_or("Missing certificate")?
-        .to_der()?;
-    // Common Name OID followed by a short ASN.1 string containing the printer serial.
-    if !cert.windows(7 + d.serial.len()).any(|w| {
-        w.starts_with(&[6, 3, 85, 4, 3])
-            && matches!(w[5], 12 | 19 | 22)
-            && w[6] as usize == d.serial.len()
-            && w[7..] == *d.serial.as_bytes()
-    }) {
-        return Err("Wrong printer".into());
-    }
-    Ok(())
 }

@@ -22,6 +22,12 @@ if (!env.NDK_HOME) {
   env.NDK_HOME = join(ndk, version)
 }
 if (env.JAVA_HOME) env.PATH = join(env.JAVA_HOME, 'bin') + delimiter + env.PATH
+// Modern NDKs ship one LLVM archive indexer for all target ABIs.
+const prebuilt = join(env.NDK_HOME, 'toolchains/llvm/prebuilt')
+const host = readdirSync(prebuilt).find((name) =>
+  existsSync(join(prebuilt, name, 'bin/llvm-ranlib')),
+)
+if (host) env.TARGET_RANLIB = join(prebuilt, host, 'bin/llvm-ranlib')
 const dev = process.argv[2] === 'dev'
 const arm64 = process.argv.includes('--tablet')
 const args = dev

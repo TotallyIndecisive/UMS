@@ -4,6 +4,7 @@
 
 ### Added
 
+- Android Device tab with LAN and Cloud monitoring, encrypted profiles, usage review, print history and confirmed local filament updates for external spools and X2D AMS 2 Pro slots.
 - Android preview of the local filament library with responsive touch controls, SQLite storage and JSON transfer.
 
 - Shared Rust entry point, portable HTTPS and ZIP reading, and separate Mac integrations.

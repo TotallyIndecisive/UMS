@@ -21,7 +21,7 @@ try {
     const overflow = await page.evaluate(() =>
       [
         ...document.querySelectorAll(
-          'html,main,.nav,.dock,.grid,.card,dialog,form,.editor section,.prefCard,.range,.toolbar,.amounts,.stats',
+          'html,main,.switcher,.column,.feed,.prefHead,#sections,.nav,.dock,.grid,.card,dialog,form,.editor section,.prefCard,.range,.toolbar,.amounts,.stats',
         ),
       ]
         .filter((el) => el.scrollWidth > el.clientWidth + 2)
@@ -49,11 +49,40 @@ try {
     await page.waitForSelector('dialog', { state: 'hidden' })
     await tap('#settings')
     await check('prefs-' + width)
+    await tap('#device')
+    await page.waitForSelector('.dashboard .feed')
+    await check('device-' + width)
+    await tap('.switcher .pill')
+    await check('connection-' + width)
+    await page.goBack()
+    await page.waitForSelector('.deviceDialog', { state: 'hidden' })
+    await page.waitForSelector('.dashboard')
     await tap('.dock button')
     await page.waitForSelector('#library')
   }
   await page.setViewportSize({ width: 360, height: 740 })
+  await tap('#device')
+  assert.equal(await page.locator('.preview').count(), 0)
+  await tap('.dashboard .feed')
+  await tap('.options .feed:has-text("Tropical Blue")')
+  await page.waitForSelector('.syncNote.confirmed')
+  await tap('[aria-label="Next device"]')
+  await tap('.feed:has-text("AMS 2 Pro · A1")')
+  await tap('.options .feed:has-text("Tropical Blue")')
+  await page.waitForSelector('.syncNote.confirmed')
+  await tap('.feed:has-text("AMS 2 Pro · A2")')
+  await tap('.options .feed:has-text("Signal Lime")')
+  await page.waitForSelector('.syncNote:has-text("empty")')
   await tap('#settings')
+  await tap('#sections a:has-text("Bambu Cloud")')
+  await tap('button:has-text("Connect Cloud printer")')
+  await page.fill('.deviceDialog input[type=password]', 'mock-token')
+  await tap('button:has-text("Find account printers")')
+  await page.waitForSelector('option:has-text("Studio")', { state: 'attached' })
+  await tap('.deviceDialog .close')
+  await page.waitForFunction(() => history.state?.tab)
+  await tap('.dock button')
+  await page.waitForSelector('#library')
   await tap('#add')
   await page.fill('[name=name]', 'Lime test')
   await page.fill('[name=remaining]', '420')
@@ -81,7 +110,7 @@ try {
   await page.fill('input[type=search]', 'Lime test')
   assert.equal(await page.locator('.card').count(), 2)
   assert.deepEqual(errors, [])
-  console.log('Android library passed on nine portrait and landscape viewports')
+  console.log('Android library and device checks passed on nine portrait and landscape viewports')
 } finally {
   await browser?.close()
   await server.close()

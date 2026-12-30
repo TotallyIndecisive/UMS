@@ -3,7 +3,7 @@
   import { invoke } from '@tauri-apps/api/core'
   import type { Snippet } from 'svelte'
   import type { Fleet, Printer, Camera } from '../../services/devices'
-  import { mock } from '../../services/storage'
+  import { android, mock } from '../../services/storage'
   import Icon from '../common/Icon.svelte'
   import '../../styles/settings.css'
   let {
@@ -76,7 +76,7 @@
     <div>
       <h1>Settings<em><span>.</span></em></h1>
       <div id="sections">
-        {#each tabs as [label, path]}<a
+        {#each tabs.filter(([label]) => !android || label !== 'Cameras') as [label, path]}<a
             href="#settings"
             aria-current={section === label ? 'page' : undefined}
             onclick={(e) => {
@@ -124,10 +124,10 @@
                 <dt>{d.mode === 'LAN' ? 'Local IP' : 'Access'}</dt>
                 <dd>{d.ip || 'View only'}</dd>
               </div>
-              <div>
-                <dt>Camera</dt>
-                <dd>Built-in</dd>
-              </div>
+              {#if !android}<div>
+                  <dt>Camera</dt>
+                  <dd>Built-in</dd>
+                </div>{/if}
             </dl>
             <div class="prefActions">
               <button class="softButton" onclick={() => setup(d)}>Edit device</button><button
@@ -139,8 +139,8 @@
             </div>
             {#if confirming === d.serial}<div class="prefRow">
                 <p>
-                  Remove this connection and its cameras and feed assignments? Print history stays
-                  in UMS.
+                  Remove this connection and its {android ? '' : 'cameras and '}feed assignments?
+                  Print history stays in UMS.
                 </p>
                 <button onclick={() => (confirming = '')}>Cancel</button><button
                   class="dangerButton"
@@ -182,8 +182,9 @@
             update. The printer must allow local commands. Some local prints lack Cloud weight data.
           </p>
           <p>
-            Camera and print file access require the same network as your printer. This unofficial
-            Bambu interface can change and may be restricted by Bambu’s terms.
+            {android ? 'Print file access requires' : 'Camera and print file access require'} the same
+            network as your printer. This unofficial Bambu interface can change and may be restricted
+            by Bambu’s terms.
           </p>
           <p>Signing out deletes the saved token for that printer.</p>
         </section>
@@ -311,26 +312,30 @@
       {:else}
         <section class="prefCard">
           <h3>Update My Spool</h3>
-          <small>macOS · v{appVersion}</small>
-          <div class="prefRow">
-            <div>
-              Software updates
-              <p role="status">{message}</p>
+          <small>{android ? 'Android' : 'macOS'} · v{appVersion}</small>
+          {#if !android}
+            <div class="prefRow">
+              <div>
+                Software updates
+                <p role="status">{message}</p>
+              </div>
+              <button class="softButton" onclick={updates}>Check for updates</button>
+              {#if release}<button
+                  class="primary"
+                  onclick={() => invoke('mac_release', { open: true })}
+                >
+                  View releases ↗
+                </button>{/if}
             </div>
-            <button class="softButton" onclick={updates}>Check for updates</button>
-            {#if release}<button
-                class="primary"
-                onclick={() => invoke('mac_release', { open: true })}
-              >
-                View releases ↗
-              </button>{/if}
-          </div>
+          {/if}
         </section>
         <section class="prefCard">
           <h3>Storage and privacy</h3>
           <p>
-            The library and printer profiles live in this Mac’s Application Support folder. JSON
-            backups exclude connection credentials and device assignments.
+            The library and printer profiles live in {android
+              ? 'private app storage on this device'
+              : 'this Mac’s Application Support folder'}. JSON backups exclude connection
+            credentials and device assignments.
           </p>
         </section>
       {/if}

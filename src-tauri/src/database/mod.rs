@@ -260,7 +260,6 @@ pub fn apply(db: &mut Connection, dir: &Path, revision: i64, change: Change) -> 
 mod tests;
 
 // The caller holds the same SQLite transaction for the print and all its spools.
-#[cfg(not(target_os="android"))]
 pub fn deduct(db: &Connection, lines: &[(String, i64)]) -> Result<serde_json::Value> {
     let mut receipt = vec![];
     for (id, mg) in lines {

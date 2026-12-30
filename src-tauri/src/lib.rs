@@ -1,9 +1,6 @@
 mod database;
-#[cfg(not(target_os = "android"))]
 mod devices;
-#[cfg(not(target_os = "android"))]
 mod http;
-#[cfg(not(target_os = "android"))]
 mod platform;
 
 use database::{Change, Library};
@@ -129,9 +126,12 @@ fn finish_smoke(app: tauri::AppHandle, error: String) {
 pub fn run() {
     #[cfg(target_os = "android")]
     let builder = tauri::Builder::default()
+        .manage(devices::Fleet::default())
+        .plugin(platform::android::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            devices::printers,
             library,
             change_library,
             export_library,

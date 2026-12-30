@@ -276,7 +276,7 @@ fn update(w: &WorkerSnapshot, slot: &str, target: Target, spool: Value) -> Resul
     if d.model == "A1 mini" && s["filamentPresent"] == false {
         return Err("Finish loading filament before retrying.".into());
     }
-    let mut local = media::local(d, &s)?;
+    let mut local = transport::local(d, &s)?;
     local.mode = "LAN".into();
     let mut change = Change::new(&spool, target, w.alive.clone())?;
     change.assignment = Some((w.dir.clone(), local.serial.clone(), slot.into(), spool));

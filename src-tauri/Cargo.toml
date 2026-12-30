@@ -16,18 +16,20 @@ serde = {version="1",features= ["derive"] }
 serde_json = "1"
 rusqlite = {version="0.44",features= ["bundled"] }
 uuid = {version="1",features= ["v4"] }
-[target.'cfg(target_os = "android")'.dependencies]
-tauri-plugin-fs = "2"
-
-[target.'cfg(not(target_os = "android"))'.dependencies]
 native-tls = "0.2.18"
 mqttbytes = "0.6.0"
 bytes = "1.12.2"
 roxmltree = "0.21.3"
 tempfile = "3"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
-zip = { version = "9", default-features = false, features = ["deflate"] }
 time = { version = "0.3", features = ["parsing"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+tauri-plugin-fs = "2"
+native-tls = {version="0.2.18", features= ["vendored"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

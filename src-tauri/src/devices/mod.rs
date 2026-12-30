@@ -1,6 +1,7 @@
 mod cameras;
 mod filament;
 mod jobs;
+#[cfg(not(target_os = "android"))]
 pub mod media;
 mod report;
 mod transport;
@@ -217,7 +218,10 @@ fn start(dir: &Path, profile: Profile) -> Worker {
 }
 fn store(dir: &Path, profiles: &[Profile]) -> Result<()> {
     let mut file = tempfile::NamedTempFile::new_in(dir)?;
-    file.write_all(&serde_json::to_vec(profiles)?)?;
+    let data = serde_json::to_vec(profiles)?;
+    #[cfg(target_os = "android")]
+    let data = crate::platform::android::profile(data, true)?;
+    file.write_all(&data)?;
     file.as_file().sync_all()?;
     file.persist(dir.join("printer-profiles.json"))?;
     Ok(())
@@ -254,7 +258,10 @@ fn command(dir: &Path, fleet: &Fleet, op: &str, arg: Value) -> Result<Value> {
     if guard.is_none() {
         let path = dir.join("printer-profiles.json");
         let profiles: Vec<Profile> = if path.exists() {
-            serde_json::from_slice(&fs::read(path)?)?
+            let data = fs::read(path)?;
+            #[cfg(target_os = "android")]
+            let data = crate::platform::android::profile(data, false)?;
+            serde_json::from_slice(&data)?
         } else {
             vec![]
         };
@@ -269,6 +276,7 @@ fn command(dir: &Path, fleet: &Fleet, op: &str, arg: Value) -> Result<Value> {
         return Err("Already added. Use Connection settings to edit this printer.".into());
     }
     match op {
+        #[cfg(not(target_os = "android"))]
         "camera" | "forget" => cameras::update(dir, workers, &serial, arg, op == "forget")?,
         "logout" => {
             let index = workers

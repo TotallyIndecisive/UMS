@@ -14,7 +14,7 @@ pub fn api(token: &str, china: bool, path: &str) -> Option<Value> {
         Some(token),
     )
 }
-fn files<'a>(d: &'a Profile, job: &Value, preview: bool) -> impl Iterator<Item = Vec<u8>> + 'a {
+fn paths(job: &Value, preview: bool) -> Vec<String> {
     let file = text(&job["file"]);
     let title = text(&job["title"]);
     let mut paths = vec![];
@@ -37,7 +37,11 @@ fn files<'a>(d: &'a Profile, job: &Value, preview: bool) -> impl Iterator<Item =
         }
     }
     paths.dedup();
-    paths.into_iter().filter_map(move |path| {
+    paths
+}
+#[cfg(not(target_os = "android"))]
+fn files<'a>(d: &'a Profile, job: &Value, preview: bool) -> impl Iterator<Item = Vec<u8>> + 'a {
+    paths(job, preview).into_iter().filter_map(move |path| {
         if path.contains("..") {
             return None;
         }
@@ -54,12 +58,17 @@ fn files<'a>(d: &'a Profile, job: &Value, preview: bool) -> impl Iterator<Item =
         crate::platform::printer_file(&format!("ftps://{}:990/{encoded}", d.ip), &d.secret)
     })
 }
+#[cfg(not(target_os = "android"))]
 pub fn preview(d: &Profile, job: &Value) -> Option<Vec<u8>> {
     files(d, job, true).next()
 }
 pub fn slice(d: &Profile, job: &Value) -> Option<String> {
+    #[cfg(target_os = "android")]
+    return crate::platform::android::slice(&d.ip, &d.secret, paths(job, false));
+    #[cfg(not(target_os = "android"))]
     files(d, job, false).find_map(|buf| slice_metadata(&buf))
 }
+#[cfg(not(target_os = "android"))]
 fn slice_metadata(buf: &[u8]) -> Option<String> {
     const LIMIT: u64 = 2_000_000;
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(buf)).ok()?;
@@ -72,6 +81,7 @@ fn slice_metadata(buf: &[u8]) -> Option<String> {
     (xml.len() < LIMIT as usize).then_some(xml)
 }
 
+#[cfg(not(target_os = "android"))]
 #[test]
 fn slice_metadata_is_bounded() {
     for size in [26, 2_000_000] {
@@ -129,7 +139,7 @@ pub(super) fn session(
         .get_ref()
         .set_read_timeout(Some(Duration::from_secs(2)))?;
     if change.is_some() {
-        media::check_serial(&stream, d)?
+        check_serial(&stream, d)?
     }
     let mut packet = BytesMut::new();
     let mut connect = Connect::new(format!(
@@ -251,5 +261,47 @@ fn refresh(topic: &str, buf: &mut BytesMut) -> Result<()> {
     )
     .write(buf)
     .map_err(|_| "Invalid status request")?;
+    Ok(())
+}
+
+pub(super) fn local(mut d: Profile, s: &Value) -> std::result::Result<Profile, String> {
+    if d.ip.is_empty() {
+        d.ip = text(&s["localIp"])
+    }
+    if !cameras::private(&d.ip) {
+        return Err("Waiting for a local address. Set the printer IP in Connection settings or check Wi-Fi.".into());
+    }
+    if d.mode == "Cloud" {
+        if d.secret.is_empty() {
+            return Err("Reconnect Bambu Cloud first.".into());
+        }
+        let data = transport::api(&d.secret, d.china, "iot-service/api/user/bind")
+            .ok_or("Check the Bambu Cloud connection.")?;
+        d.secret = array(&data["devices"])
+            .iter()
+            .find(|v| v["dev_id"] == d.serial)
+            .map(|v| text(&v["dev_access_code"]))
+            .unwrap_or_default();
+    }
+    if d.secret.len() != 8 || !d.secret.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err("Printer access code unavailable. Check connection settings.".into());
+    }
+    Ok(d)
+}
+
+pub(super) fn check_serial(tls: &native_tls::TlsStream<TcpStream>, d: &Profile) -> Result<()> {
+    let cert = tls
+        .peer_certificate()?
+        .ok_or("Missing certificate")?
+        .to_der()?;
+    // Common Name OID followed by a short ASN.1 string containing the printer serial.
+    if !cert.windows(7 + d.serial.len()).any(|w| {
+        w.starts_with(&[6, 3, 85, 4, 3])
+            && matches!(w[5], 12 | 19 | 22)
+            && w[6] as usize == d.serial.len()
+            && w[7..] == *d.serial.as_bytes()
+    }) {
+        return Err("Wrong printer".into());
+    }
     Ok(())
 }

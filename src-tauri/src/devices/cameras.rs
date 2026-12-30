@@ -15,6 +15,7 @@ pub(super) fn list(profile: &Profile) -> Vec<Value> {
     profile.cameras.iter().map(|c|json!({"id":c.id,"name":c.name,"model":c.model,"ip":c.ip,"user":c.user,"standard":c.standard})).collect()
 }
 
+#[cfg(any(test, not(target_os = "android")))]
 fn unique(names: &[String], requested: &str) -> String {
     let mut name = requested.trim().to_string();
     if name.is_empty() {
@@ -37,6 +38,7 @@ fn unique(names: &[String], requested: &str) -> String {
     name
 }
 
+#[cfg(not(target_os = "android"))]
 pub(super) fn update(
     dir: &Path,
     workers: &mut [Worker],

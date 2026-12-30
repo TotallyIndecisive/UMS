@@ -41,3 +41,10 @@ For the X2D, insert an untagged spool into the AMS 2 Pro and wait for detection.
 - On a phone and the Tab A7 Lite check the keyboard, Back button and gesture navigation, split screen, larger display size and font scale. Verify the last card and all editor actions scroll clear of the navigation controls.
 - Export a disposable inventory through Android Files. Cancel an import, then import the export, confirm the count and check history after restarting. Test malformed input and verify the library remains intact.
 - Test an upgrade from the same Mac with the same signing key using `adb install -r`. Export a separate copy before changing signing keys or clearing app storage.
+
+### Android printer checks
+
+- Use `npm run test:android` for touch layouts and mock Cloud, external spool and AMS flows. Run `npm run test:lan` for the shared Rust transport with a local TLS broker.
+- On Samsung hardware add an A1 mini over LAN and an X2D through Cloud. Verify reconnect after restart, switching, temperatures, job progress, token renewal and sign-out.
+- With a physically loaded spool and idle printer, compare confirmed material, colour and temperature against the printer panel. Verify empty or RFID-managed slots and printing states prevent writes. Disconnect Wi-Fi and check the local assignment remains available for retry.
+- Check local FTPS session reuse and Cloud weights after a completed print, then restart. Verify one deduction per job and manual review when metadata is missing. Check the 15-print limit across devices.

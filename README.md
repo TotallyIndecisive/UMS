@@ -1,6 +1,6 @@
 # Update My Spool
 
-UMS tracks physical filament spools, remaining weight and inventory value on macOS. The Android preview supports the filament library and its settings.
+UMS tracks physical filament spools, remaining weight and inventory value on macOS. The Android preview includes the filament library, printer monitoring and loaded spool assignments.
 
 [Changelog](CHANGELOG.md) · [Manual checks](docs/testing.md)
 
@@ -123,7 +123,7 @@ The Mac checks for updates only when you click Check for updates in Settings →
 
 [MIT](LICENSE). Space Grotesk is distributed under the [SIL Open Font License](src/assets/fonts/OFL.txt).
 
-## Android library preview
+## Android preview
 
 Use Android Studio with SDK 36, platform tools, NDK 28.2.13676358 and JDK 21. On macOS the npm commands detect the standard Android Studio and SDK locations. For other locations set `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME`. Use a current Android System WebView.
 
@@ -138,4 +138,12 @@ adb -s SERIAL install -r dist-android/UMS-v0.1.0-android-arm-debug.apk
 
 Replace SERIAL with the tablet ID after enabling USB debugging and approving your Mac. The APK includes both ARM architectures and runs offline. Use `npm run build:android -- --tablet` for a faster ARM64-only build if the target supports it. Use `npm run android` for development with a connected device or emulator. The layout suite uses local Chrome with sample data.
 
-Each installation has a separate inventory. Use Settings → Export JSON before uninstalling or changing signing keys. Import JSON previews a replacement, with a local backup before confirmation takes effect. This preview has no printer connections or automatic deductions. Debug APKs stay local and are excluded from public releases.
+Each installation has a separate inventory. Use Settings → Preferences → Export JSON before uninstalling or changing signing keys. Import JSON previews a replacement, with a local backup before confirmation takes effect. The Mac and Android libraries do not synchronise. A completed job can affect each installation independently. Debug APKs stay local and are excluded from public releases.
+
+### Connecting a printer on Android
+
+1. Open Device → Add device and choose LAN or Cloud for that printer. LAN uses the private IPv4 address, serial number and eight-character access code. Cloud uses a Bambu access token and the account region. Use Find account printers to select one.
+2. Use Settings → Connected devices to edit or remove a printer. Settings → Bambu Cloud supports renewal and sign-out. Android Keystore protects the saved profiles. Library exports exclude them.
+3. After loading filament, select the physical position under Device → Loaded filament. Choose a library spool. External feeds and X2D AMS 2 Pro positions support local updates. Wait for confirmation before assuming the printer applied the change. Use Retry after resolving connection or loading issues. RFID-managed slots stay under printer control.
+4. Cloud monitoring can work away from home. Printer writes require trusted local Wi-Fi, a reachable printer IP and permission for local commands. Set the local IP manually if detection fails. LAN uses self-signed printer certificates.
+5. Keep UMS open while monitoring. Android may suspend background work. Check Recent prints for usage needing review when Cloud task data or local sliced files are missing. The Android preview omits cameras and 3D models.

@@ -9,7 +9,7 @@
     restore = undefined
     notice = error = ''
     if (android && page !== 'settings') {
-      history.pushState({ settings: true }, '')
+      if (page === 'library') history.pushState({ tab: true }, '')
       window.scrollTo(0, 0)
     }
     page = 'settings'
@@ -85,6 +85,7 @@
     start()
     if (!android) return
     function back() {
+      if (history.state?.tab) return
       if (dialog.open) {
         if (busy) history.pushState({ editor: true }, '')
         else dismiss()
@@ -110,7 +111,7 @@
     panel = which
     await tick()
     if (android) {
-      if (page === 'settings') {
+      if (page !== 'library') {
         page = 'library'
         history.replaceState({ editor: true }, '')
       } else history.pushState({ editor: true }, '')
@@ -121,7 +122,7 @@
       dialog.querySelector<HTMLInputElement>('[name=name]')?.focus()
   }
   function close() {
-    if (android && (history.state?.editor || history.state?.settings)) history.back()
+    if (android && (history.state?.editor || history.state?.tab)) history.back()
     dismiss()
   }
   function dismiss() {
@@ -199,7 +200,7 @@
       href="#library"
       onclick={(e) => {
         e.preventDefault()
-        if (android && page === 'settings') history.back()
+        if (android && page !== 'library') history.back()
         else page = 'library'
         reset()
         if (android) window.scrollTo(0, 0)
@@ -267,7 +268,17 @@
             ? 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0'
             : 'M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z'}
         />
-      </button>{#if !android}<button
+      </button>{#if android && page === 'library'}
+        <button
+          class="primary mobileAdd"
+          id="add"
+          aria-label="Add spool"
+          disabled={!ready || busy}
+          onclick={() => open('editor', newSpool())}
+        >
+          +
+        </button>
+      {:else if !android}<button
           class="primary"
           id="add"
           disabled={!ready}
@@ -283,7 +294,7 @@
     <button
       aria-current={page === 'library' ? 'page' : undefined}
       onclick={() => {
-        if (page === 'settings') history.back()
+        if (page !== 'library') history.back()
         else {
           reset()
           window.scrollTo(0, 0)
@@ -293,12 +304,16 @@
       Filaments
     </button>
     <button
-      id="add"
-      aria-label="Add spool"
-      disabled={busy}
-      onclick={() => open('editor', newSpool())}
+      id="device"
+      aria-current={page === 'device' ? 'page' : undefined}
+      onclick={() => {
+        if (page === 'library') history.pushState({ tab: true }, '')
+        page = 'device'
+        restore = undefined
+        window.scrollTo(0, 0)
+      }}
     >
-      +
+      Device
     </button>
     <button
       id="settings"
@@ -308,15 +323,8 @@
       Settings
     </button>
   </nav>
-  {#if page === 'settings'}
-    <main class="wrap mobilePrefs">
-      <h1>Settings<em><span>.</span></em></h1>
-      {@render librarySettings()}
-      <small>Android · v{appVersion} · Stored on this device</small>
-    </main>
-  {/if}
 {/if}
-{#if ready && !android}<Device
+{#if ready}<Device
     bind:lib
     bind:page
     bind:section

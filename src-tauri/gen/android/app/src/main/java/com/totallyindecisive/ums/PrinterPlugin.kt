@@ -30,10 +30,23 @@ class SliceArgs {
     lateinit var host: String
     lateinit var code: String
     lateinit var paths: Array<String>
+    var preview: Boolean = false
 }
 
 @TauriPlugin
 class PrinterPlugin(private val activity: Activity) : Plugin(activity) {
+    private val viewer = AndroidViewer(activity)
+    @Command fun openVideo(invoke: Invoke) = viewer.open(invoke)
+    @Command fun readVideo(invoke: Invoke) = viewer.read(invoke)
+    @Command fun closeVideo(invoke: Invoke) = viewer.close(invoke)
+    @Command fun fullscreen(invoke: Invoke) = viewer.fullscreen(invoke)
+
+    override fun onDestroy(activity: androidx.appcompat.app.AppCompatActivity) {
+        viewer.destroy()
+        files.shutdown()
+        profiles.shutdown()
+    }
+
     private val files = Executors.newSingleThreadExecutor()
     private val profiles = Executors.newSingleThreadExecutor()
 
@@ -84,6 +97,11 @@ class PrinterPlugin(private val activity: Activity) : Plugin(activity) {
                 dest = tmp
                 checkNotNull(BambuFtps.download(args.host, 990, "bblp", args.code, paths, tmp,
                     8000, 128L * 1024 * 1024))
+                if (args.preview) {
+                    invoke.resolve(JSObject().apply { put("data", tmp.absolutePath) })
+                    dest = null
+                    return@execute
+                }
                 val xml = ZipFile(tmp).use { archive ->
                     val entry = checkNotNull(archive.getEntry("Metadata/slice_info.config"))
                     require(entry.size in 1L until 2_000_000L)

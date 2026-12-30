@@ -1,6 +1,6 @@
 # Update My Spool
 
-UMS tracks physical filament spools, remaining weight and inventory value on macOS. The Android preview includes the filament library, printer monitoring and loaded spool assignments.
+UMS tracks physical filament spools, remaining weight and inventory value on macOS. The Android preview includes the filament library, printer monitoring, loaded spool assignments, sliced models and cameras.
 
 [Changelog](CHANGELOG.md) · [Manual checks](docs/testing.md)
 
@@ -31,8 +31,8 @@ The **3D model** tab reads the current sliced file over local FTPS and follows t
 - Both built-in cameras require the same local network as the printer. Cloud status can work away from home. If automatic address discovery fails, enter the local IP in Connection settings.
 - **A1 mini** uses the printer’s TLS camera service. Close other live viewers first.
 - **X2D** uses local RTSPS. Enable **Settings → General → LAN Only Liveview** on the printer. Keep the Cloud connection mode. This local stream accepts a self-signed certificate.
-- Install FFmpeg with `brew install ffmpeg` for X2D or Tapo video. UMS looks in /opt/homebrew/bin and /usr/local/bin.
-- For an A1 mini, choose **Settings → Cameras → Add camera**. Select Tapo C100, C110 or C111, enter its private IPv4 address and the Camera Account credentials created under Advanced Settings in the Tapo app. Choose Standard or High quality. Tapo RTSP is unencrypted. Use a trusted network.
+- On macOS install FFmpeg with `brew install ffmpeg` for X2D or Tapo video. UMS looks in /opt/homebrew/bin and /usr/local/bin.
+- On Android select either printer. On macOS use the A1 mini. Choose **Settings → Cameras → Add camera**. Select Tapo C100, C110 or C111, enter its private IPv4 address and the Camera Account credentials created under Advanced Settings in the Tapo app. Choose Standard or High quality. Tapo RTSP is unencrypted. Use a trusted network.
 - Camera names default to **cam**. Duplicates receive a bracketed number. Choose **View** to test, or select a saved camera on Device. Leaving Device stops the viewer. UMS does not record footage.
 
 **Settings** also includes printer management, per-printer Cloud sign-out, appearance, currency and library backups. **About** checks GitHub for stable Mac releases containing a DMG and opens Releases for manual installation.
@@ -146,4 +146,10 @@ Each installation has a separate inventory. Use Settings → Preferences → Exp
 2. Use Settings → Connected devices to edit or remove a printer. Settings → Bambu Cloud supports renewal and sign-out. Android Keystore protects the saved profiles. Library exports exclude them.
 3. After loading filament, select the physical position under Device → Loaded filament. Choose a library spool. External feeds and X2D AMS 2 Pro positions support local updates. Wait for confirmation before assuming the printer applied the change. Use Retry after resolving connection or loading issues. RFID-managed slots stay under printer control.
 4. Cloud monitoring can work away from home. Printer writes require trusted local Wi-Fi, a reachable printer IP and permission for local commands. Set the local IP manually if detection fails. LAN uses self-signed printer certificates.
-5. Keep UMS open while monitoring. Android may suspend background work. Check Recent prints for usage needing review when Cloud task data or local sliced files are missing. The Android preview omits cameras and 3D models.
+5. Keep UMS open while monitoring. Android may suspend background work. Check Recent prints for usage needing review when Cloud task data or local sliced files are missing. Android uses native Media3 playback for X2D and Tapo video. No FFmpeg installation is needed on Android.
+
+### Android viewer
+
+In Device, select **3D model**, **Built-in** or a saved external camera. Use the expand button for landscape fullscreen. Tap it again or press Back to restore your previous orientation. Drag the model to orbit, pinch to zoom and use the slider to inspect individual layers. Large prints use a reduced segment budget on mobile.
+
+Add a Tapo C110 from **Settings → Cameras** under the printer you want to monitor. Use the camera’s local Camera Account. Standard selects stream 2 and High selects stream 1. Use an H.264 stream on trusted Wi-Fi. The X2D built-in viewer checks the local TLS certificate against the saved printer serial. Camera access and automatic model downloads require a local connection even with Cloud monitoring.

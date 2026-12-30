@@ -1,10 +1,51 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
   import type { Printer } from '../../services/devices'
-  import { mock } from '../../services/storage'
+  import { onMount } from 'svelte'
+  import { android, mock } from '../../services/storage'
   import Model from './Model.svelte'
   let { printer, source = $bindable() }: { printer: Printer; source: string } = $props()
   let expanded = $state(false)
+  let visible = $state(true)
+  function landscape(enabled: boolean) {
+    expanded = enabled
+    if (android && !mock) void invoke('viewer_fullscreen', { enabled }).catch(() => {})
+  }
+  function toggle() {
+    if (!android && document.fullscreenEnabled) {
+      if (document.fullscreenElement) void document.exitFullscreen()
+      else void container.requestFullscreen()
+      return
+    }
+    if (android) {
+      if (expanded) {
+        history.back()
+        return
+      }
+      history.pushState({ viewer: true }, '')
+    }
+    landscape(!expanded)
+  }
+  onMount(() => {
+    if (!android) return
+    function back() {
+      if (expanded) landscape(false)
+    }
+    function visibility() {
+      visible = !document.hidden
+    }
+    visibility()
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('popstate', back)
+    return () => {
+      window.removeEventListener('popstate', back)
+      document.removeEventListener('visibilitychange', visibility)
+      if (expanded) {
+        landscape(false)
+        if (history.state?.viewer) history.back()
+      }
+    }
+  })
   let container: HTMLDivElement,
     frame = $state(''),
     error = $state(''),
@@ -24,7 +65,7 @@
     const id = serial,
       mode = source
     void retry
-    if (mode === 'model') return
+    if (mode === 'model' || !visible) return
     let closed = false,
       timer: ReturnType<typeof setTimeout>,
       url = ''
@@ -33,7 +74,7 @@
     error = ''
     frame = ''
     if (mock) {
-      error = 'Simulated device · Live video is available in the desktop app.'
+      error = 'Simulated device · Live video requires a connected camera.'
       return
     }
     async function poll() {
@@ -69,7 +110,7 @@
 
 <svelte:window
   onkeydown={(e) => {
-    if (e.key === 'Escape') expanded = false
+    if (e.key === 'Escape' && expanded) toggle()
   }}
 />
 <div class={{ viewer: true, expanded }} bind:this={container}>
@@ -88,16 +129,7 @@
         {#each printer.cameras as c}<option value={c.id}>{c.name}</option>{/each}
       </select>
     {/if}
-    <button
-      class="expand"
-      aria-label="Toggle full screen"
-      onclick={() =>
-        document.fullscreenElement
-          ? document.exitFullscreen()
-          : document.fullscreenEnabled
-            ? container.requestFullscreen()
-            : (expanded = !expanded)}
-    >
+    <button class="expand" aria-label="Toggle full screen" onclick={toggle} aria-pressed={expanded}>
       ⛶
     </button>
   </div>

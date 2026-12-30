@@ -127,11 +127,17 @@ pub fn run() {
     #[cfg(target_os = "android")]
     let builder = tauri::Builder::default()
         .manage(devices::Fleet::default())
+        .manage(devices::media::Viewer::default())
         .plugin(platform::android::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             devices::printers,
+            devices::media::start_camera,
+            devices::media::camera_frame,
+            devices::media::stop_camera,
+            devices::media::preview,
+            platform::android::viewer_fullscreen,
             library,
             change_library,
             export_library,

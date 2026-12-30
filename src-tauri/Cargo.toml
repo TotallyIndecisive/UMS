@@ -26,6 +26,7 @@ time = { version = "0.3", features = ["parsing"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 tauri-plugin-fs = "2"
+base64 = "0.23"
 native-tls = {version="0.2.18", features= ["vendored"] }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]

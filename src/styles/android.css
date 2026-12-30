@@ -506,3 +506,62 @@ html.android {
     grid-template-columns: 1fr;
   }
 }
+
+.android .dashboard .preview {
+  padding: 12px;
+  min-height: clamp(320px, 56vw, 520px);
+}
+.android .viewer .bar {
+  gap: 4px;
+}
+.android .viewer .bar > * {
+  font-size: 13px;
+  padding: 8px;
+  min-height: 44px;
+  max-width: 30%;
+}
+.android .viewer .bar .expand {
+  min-width: 42px;
+  font-size: 22px;
+}
+.android .viewer .controls {
+  gap: 6px;
+}
+.android .viewer .controls button {
+  min-height: 40px;
+  padding: 6px 9px;
+}
+.android .viewer canvas {
+  touch-action: none;
+}
+.android:has(.viewer.expanded),
+.android body:has(.viewer.expanded) {
+  overflow: hidden;
+}
+.android .column:has(.viewer.expanded) {
+  animation: none;
+}
+.android .viewer.expanded {
+  padding: 8px 14px;
+  gap: 4px;
+  overflow: hidden;
+}
+.android .viewer.expanded .stage,
+.android .viewer.expanded .video {
+  min-height: 0;
+}
+.android .viewer.expanded .bar select {
+  max-width: 38%;
+}
+.android .viewer.expanded .bar button {
+  padding-inline: 16px;
+}
+@media (orientation: portrait) {
+  .android .viewer.expanded {
+    width: 100dvh;
+    height: 100vw;
+    inset: 0 auto auto 100vw;
+    transform-origin: top left;
+    transform: rotate(90deg);
+  }
+}

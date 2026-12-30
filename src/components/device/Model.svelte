@@ -1,7 +1,7 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core'
   import { onMount } from 'svelte'
-  import { mock } from '../../services/storage'
+  import { android, mock } from '../../services/storage'
   import type { Printer } from '../../services/devices'
   let { printer }: { printer: Printer } = $props()
   let canvas: HTMLCanvasElement, picker: HTMLInputElement
@@ -43,6 +43,8 @@
     }
     busy = true
     try {
+      if (file && android && !/\.(3mf|gcode)$/i.test(file.name))
+        throw Error('Choose a sliced .3mf or .gcode file.')
       if (file && file.size > 128 * 1024 * 1024) throw Error('Choose a sliced file under 128 MB.')
       const buffer = file
         ? await file.arrayBuffer()
@@ -82,7 +84,10 @@
         }
         if (generation === serial) busy = false
       }
-      worker.postMessage({ kind, buffer, plate }, buffer ? [buffer] : [])
+      worker.postMessage(
+        { kind, buffer, plate, budget: android ? 120000 : undefined },
+        buffer ? [buffer] : [],
+      )
     } catch (e) {
       if (generation === serial) {
         message = String(e)
@@ -126,7 +131,7 @@
   <input
     hidden
     type="file"
-    accept=".3mf,.gcode"
+    accept={android ? '*/*' : '.3mf,.gcode'}
     bind:this={picker}
     onchange={() => {
       const f = picker.files?.[0]

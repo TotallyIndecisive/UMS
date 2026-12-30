@@ -4,6 +4,8 @@
 
 ### Added
 
+- Android sliced print preview, A1 mini and X2D built-in cameras, per-printer Tapo camera settings and landscape fullscreen for models and video.
+
 - Android Device tab with LAN and Cloud monitoring, encrypted profiles, usage review, print history and confirmed local filament updates for external spools and X2D AMS 2 Pro slots.
 - Android preview of the local filament library with responsive touch controls, SQLite storage and JSON transfer.
 

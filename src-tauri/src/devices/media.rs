@@ -1,9 +1,5 @@
 use super::*;
-use std::{
-    io::{BufReader, Read},
-    net::TcpStream,
-    time::Instant,
-};
+use std::{io::Read, net::TcpStream, time::Instant};
 use tauri::ipc::Response;
 type Reply<T> = std::result::Result<T, String>;
 fn snapshot(app: &tauri::AppHandle, serial: &str) -> Reply<(Profile, Value)> {
@@ -128,6 +124,9 @@ fn stream(d: Profile, s: Value, source: &str, feed: &Feed) -> Reply<()> {
             c.ip,
             if c.standard { 2 } else { 1 }
         );
+        #[cfg(target_os = "android")]
+        return android_stream(&url, "", feed);
+        #[cfg(not(target_os = "android"))]
         return rtsp(&url, feed);
     }
     if d.model == "X2D" && s["videoDisabled"] == true {
@@ -146,6 +145,17 @@ fn stream(d: Profile, s: Value, source: &str, feed: &Feed) -> Reply<()> {
             "Check the A1 mini IP, serial and access code. Close any other camera viewer.".into()
         });
     }
+    #[cfg(target_os = "android")]
+    return android_stream(
+        &format!(
+            "rtsp://bblp:{}@{}:322/streaming/live/1",
+            escape(&d.secret),
+            d.ip
+        ),
+        &d.serial,
+        feed,
+    );
+    #[cfg(not(target_os = "android"))]
     rtsp(
         &format!(
             "rtsps://bblp:{}@{}:322/streaming/live/1",
@@ -192,7 +202,44 @@ fn mini(d: &Profile, feed: &Feed) -> Result<()> {
     }
     Ok(())
 }
+#[cfg(target_os = "android")]
+fn android_stream(url: &str, serial: &str, feed: &Feed) -> Reply<()> {
+    use crate::platform::android::call;
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let message = if serial.is_empty() {
+        "Check your Tapo Camera Account, IP and local Wi-Fi."
+    } else {
+        "Check X2D LAN Only Liveview, IP and access code."
+    };
+    if !feed.active() {
+        return Ok(());
+    }
+    let id = &feed.session;
+    call("openVideo", json!({"session":id,"url":url,"serial":serial})).ok_or(message)?;
+    let mut last = Instant::now();
+    while feed.active() && last.elapsed() < Duration::from_secs(18) {
+        thread::sleep(Duration::from_millis(100));
+        let Some(frame) = call("readVideo", json!({"session":id})) else {
+            break;
+        };
+        if !frame.is_empty() {
+            let Ok(bytes) = STANDARD.decode(frame) else {
+                break;
+            };
+            feed.push(bytes);
+            last = Instant::now();
+        }
+    }
+    call("closeVideo", json!({"session":id}));
+    if feed.active() {
+        Err(message.into())
+    } else {
+        Ok(())
+    }
+}
+#[cfg(not(target_os = "android"))]
 fn rtsp(url: &str, feed: &Feed) -> Reply<()> {
+    use std::io::BufReader;
     let encrypted = url.starts_with("rtsps:");
     let mut child = crate::platform::video_decoder(url)?;
     let mut stdout = BufReader::new(child.stdout.take().unwrap());

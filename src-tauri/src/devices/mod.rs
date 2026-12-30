@@ -1,7 +1,6 @@
 mod cameras;
 mod filament;
 mod jobs;
-#[cfg(not(target_os = "android"))]
 pub mod media;
 mod report;
 mod transport;
@@ -276,7 +275,6 @@ fn command(dir: &Path, fleet: &Fleet, op: &str, arg: Value) -> Result<Value> {
         return Err("Already added. Use Connection settings to edit this printer.".into());
     }
     match op {
-        #[cfg(not(target_os = "android"))]
         "camera" | "forget" => cameras::update(dir, workers, &serial, arg, op == "forget")?,
         "logout" => {
             let index = workers
@@ -297,7 +295,7 @@ fn command(dir: &Path, fleet: &Fleet, op: &str, arg: Value) -> Result<Value> {
             if let Some(d) = candidate.as_mut() {
                 d.cameras = workers
                     .iter()
-                    .find(|w| w.profile.serial == serial && d.model == "A1 mini")
+                    .find(|w| w.profile.serial == serial && (cfg!(target_os = "android") || d.model == "A1 mini"))
                     .map(|w| w.profile.cameras.clone())
                     .unwrap_or_default();
             }

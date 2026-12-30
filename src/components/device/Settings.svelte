@@ -76,7 +76,7 @@
     <div>
       <h1>Settings<em><span>.</span></em></h1>
       <div id="sections">
-        {#each tabs.filter(([label]) => !android || label !== 'Cameras') as [label, path]}<a
+        {#each tabs as [label, path]}<a
             href="#settings"
             aria-current={section === label ? 'page' : undefined}
             onclick={(e) => {
@@ -124,10 +124,10 @@
                 <dt>{d.mode === 'LAN' ? 'Local IP' : 'Access'}</dt>
                 <dd>{d.ip || 'View only'}</dd>
               </div>
-              {#if !android}<div>
-                  <dt>Camera</dt>
-                  <dd>Built-in</dd>
-                </div>{/if}
+              <div>
+                <dt>Camera</dt>
+                <dd>Built-in</dd>
+              </div>
             </dl>
             <div class="prefActions">
               <button class="softButton" onclick={() => setup(d)}>Edit device</button><button
@@ -139,8 +139,8 @@
             </div>
             {#if confirming === d.serial}<div class="prefRow">
                 <p>
-                  Remove this connection and its {android ? '' : 'cameras and '}feed assignments?
-                  Print history stays in UMS.
+                  Remove this connection and its cameras and feed assignments? Print history stays
+                  in UMS.
                 </p>
                 <button onclick={() => (confirming = '')}>Cancel</button><button
                   class="dangerButton"
@@ -182,9 +182,8 @@
             update. The printer must allow local commands. Some local prints lack Cloud weight data.
           </p>
           <p>
-            {android ? 'Print file access requires' : 'Camera and print file access require'} the same
-            network as your printer. This unofficial Bambu interface can change and may be restricted
-            by Bambu’s terms.
+            Camera and print file access require the same network as your printer. This unofficial
+            Bambu interface can change and may be restricted by Bambu’s terms.
           </p>
           <p>Signing out deletes the saved token for that printer.</p>
         </section>
@@ -193,7 +192,7 @@
           <section class="prefCard">
             <div class="deviceTitle">
               <h3>{d.name}</h3>
-              {#if d.model === 'A1 mini'}<button
+              {#if android || d.model === 'A1 mini'}<button
                   class="primary"
                   onclick={() => configure(d.serial)}
                 >
@@ -205,7 +204,7 @@
                 Built-in camera
                 <p>
                   {d.model === 'X2D'
-                    ? 'Enable LAN Only Liveview on the X2D. FFmpeg required.'
+                    ? 'Enable LAN Only Liveview on the X2D.' + (android ? '' : ' FFmpeg required.')
                     : 'Close other viewers before connecting.'}
                 </p>
               </div>
@@ -252,7 +251,7 @@
                 <h3>{camera.id ? 'Edit' : 'Add'} camera</h3>
                 <p>
                   In the Tapo app, create a Camera Account under Advanced Settings. Use its
-                  credentials here. Local RTSP requires trusted Wi-Fi and FFmpeg.
+                  credentials here. Local RTSP requires trusted Wi-Fi{android ? '' : ' and FFmpeg'}.
                 </p>
                 <label>
                   Name<input

@@ -62,7 +62,34 @@ try {
   }
   await page.setViewportSize({ width: 360, height: 740 })
   await tap('#device')
-  assert.equal(await page.locator('.preview').count(), 0)
+  await page.waitForSelector('.viewer input[type=range]')
+  await tap('.viewer .expand')
+  await page.waitForSelector('.viewer.expanded')
+  await page.setViewportSize({ width: 800, height: 360 })
+  await check('expanded-model')
+  await tap('.viewer button:has-text("Built-in")')
+  await page.waitForSelector('.expanded .video')
+  await page.goBack()
+  await page.waitForSelector('.viewer:not(.expanded)')
+  await page.setViewportSize({ width: 360, height: 740 })
+  await tap('#settings')
+  await tap('#sections a:has-text("Cameras")')
+  for (const n of [0, 1]) {
+    await page.locator('button:has-text("Add camera")').nth(n).tap()
+    for (const [name, value] of Object.entries({
+      cameraIp: '192.168.1.' + (70 + n),
+      cameraUser: 'test',
+      cameraPassword: 'test',
+    }))
+      await page.fill('[name=' + name + ']', value)
+    await check('camera-settings-' + n)
+    await tap('button:has-text("Save camera")')
+    await page.waitForSelector('.cameraRow:has-text("192.168.1.' + (70 + n) + '")')
+  }
+  await tap('.cameraRow:has-text("cam[2]") button:has-text("View")')
+  await page.waitForSelector('.viewer .video')
+  await tap('[aria-label="Previous device"]')
+  await page.waitForSelector('.viewer input[type=range]')
   await tap('.dashboard .feed')
   await tap('.options .feed:has-text("Tropical Blue")')
   await page.waitForSelector('.syncNote.confirmed')

@@ -58,8 +58,10 @@ fn files<'a>(d: &'a Profile, job: &Value, preview: bool) -> impl Iterator<Item =
         crate::platform::printer_file(&format!("ftps://{}:990/{encoded}", d.ip), &d.secret)
     })
 }
-#[cfg(not(target_os = "android"))]
 pub fn preview(d: &Profile, job: &Value) -> Option<Vec<u8>> {
+    #[cfg(target_os = "android")]
+    return crate::platform::android::preview(&d.ip, &d.secret, paths(job, true));
+    #[cfg(not(target_os = "android"))]
     files(d, job, true).next()
 }
 pub fn slice(d: &Profile, job: &Value) -> Option<String> {

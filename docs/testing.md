@@ -48,3 +48,10 @@ For the X2D, insert an untagged spool into the AMS 2 Pro and wait for detection.
 - On Samsung hardware add an A1 mini over LAN and an X2D through Cloud. Verify reconnect after restart, switching, temperatures, job progress, token renewal and sign-out.
 - With a physically loaded spool and idle printer, compare confirmed material, colour and temperature against the printer panel. Verify empty or RFID-managed slots and printing states prevent writes. Disconnect Wi-Fi and check the local assignment remains available for retry.
 - Check local FTPS session reuse and Cloud weights after a completed print, then restart. Verify one deduction per job and manual review when metadata is missing. Check the 15-print limit across devices.
+
+### Android model and camera checks
+
+- Run `npm run test:android` for simulated models, fullscreen navigation and camera setup. Run `npm run test:video` for the shared A1 mini reader and desktop RTSP fixtures.
+- On Android use an active LAN print and a Cloud print on the same local network. Confirm FTPS download, plate selection, layer following, touch orbit, pinch and manual G-code and sliced 3MF loading.
+- Check A1 mini built-in video, X2D LAN Only Liveview over TLS and both C110 quality settings. Test a wrong password and network interruption. Confirm leaving Device stops playback.
+- Switch sources in fullscreen. Exit using both Back and the expand button. Check previous orientation and layer selection. Restart UMS and edit each printer connection to confirm cameras remain attached.

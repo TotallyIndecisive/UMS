@@ -1,5 +1,5 @@
 use super::*;
-fn sample() -> Profile {
+pub(super) fn sample() -> Profile {
     Profile {
         cameras: vec![],
         serial: "TEST123456".into(),
@@ -185,6 +185,7 @@ fn simulated_lan() -> Result<()> {
         transport::session(&d, |_| true, Some(&mut change))?;
         assert!(change.confirmed);
     }
+    motion::simulated_changes(d)?;
     Ok(())
 }
 

@@ -107,7 +107,7 @@ fn settings(spool: &Value, target: Target) -> Result<Value> {
         "nozzle_temp_min":min,"nozzle_temp_max":max
     }))
 }
-fn idle(s: &Value) -> bool {
+pub(super) fn idle(s: &Value) -> bool {
     matches!(
         s["state"].as_str(),
         Some("IDLE" | "FINISH" | "FAILED" | "CANCELLED")
@@ -161,7 +161,12 @@ impl Change {
             .as_ref()
             == Some(expected)
     }
-    pub fn check(&self) -> Result<()> {
+}
+impl transport::LocalWrite for Change {
+    fn confirmed(&self) -> bool {
+        self.confirmed
+    }
+    fn check(&self) -> Result<()> {
         if !self.alive.load(Ordering::Acquire) {
             return Err("Printer connection changed.".into());
         }
@@ -170,7 +175,7 @@ impl Change {
         }
         Ok(())
     }
-    pub fn refresh(&mut self) -> bool {
+    fn refresh(&mut self) -> bool {
         if self.sent && !self.refreshed && self.started.elapsed() >= Duration::from_secs(2) {
             self.refreshed = true;
             true
@@ -178,7 +183,7 @@ impl Change {
             false
         }
     }
-    pub fn on_report(&mut self, p: &Value, model: &str) -> Result<Option<Value>> {
+    fn on_report(&mut self, p: &Value, model: &str) -> Result<Option<Value>> {
         self.check()?;
         if p["command"] == "ams_filament_setting" {
             if self.sent
@@ -264,7 +269,7 @@ impl Change {
     }
 }
 
-fn update(w: &WorkerSnapshot, slot: &str, target: Target, spool: Value) -> Result<()> {
+pub(super) fn update(w: &WorkerSnapshot, slot: &str, target: Target, spool: Value) -> Result<()> {
     let d = w.profile.clone();
     let s = w.status.lock().unwrap().clone();
     if s["connection"] != "Online" {
@@ -298,11 +303,11 @@ fn update(w: &WorkerSnapshot, slot: &str, target: Target, spool: Value) -> Resul
     Err("Local control unavailable. Check Wi-Fi, LAN access and Developer Mode, then retry.".into())
 }
 
-struct WorkerSnapshot {
-    profile: Profile,
-    status: Arc<Mutex<Value>>,
-    alive: Arc<AtomicBool>,
-    dir: PathBuf,
+pub(super) struct WorkerSnapshot {
+    pub(super) profile: Profile,
+    pub(super) status: Arc<Mutex<Value>>,
+    pub(super) alive: Arc<AtomicBool>,
+    pub(super) dir: PathBuf,
 }
 pub(super) fn schedule(dir: &Path, w: &Worker, slot: String, target: Target, spool: Value) {
     let snapshot = WorkerSnapshot {
@@ -326,6 +331,7 @@ pub(super) fn schedule(dir: &Path, w: &Worker, slot: String, target: Target, spo
 
 #[cfg(test)]
 mod tests {
+    use super::transport::LocalWrite;
     use super::*;
     fn fixture() -> Change {
         Change::new(&json!({"brand":"Bambu Lab","material":"PLA Matte","color":"#1122aa","temps":[190,240,45,65]}),Target::External(255),Arc::new(AtomicBool::new(true))).unwrap()

@@ -18,7 +18,8 @@ function report(fields) {
 }
 let server,
   connection = 0,
-  writes = 0
+  writes = 0,
+  moves = 0
 try {
   execFileSync(
     'openssl',
@@ -65,6 +66,53 @@ try {
             break
           case 48:
             assert.ok(packet.includes('device/TEST123456/request'))
+            if (index >= 9) {
+              const mini = index === 9
+              const status = (done) =>
+                report({
+                  gcode_state: 'IDLE',
+                  ams_status: 0,
+                  ...(mini
+                    ? { hw_switch_state: done ? 0 : 1 }
+                    : {
+                        device: {
+                          extruder: {
+                            info: [
+                              { id: 0, snow: 65280 },
+                              { id: 1, snow: done ? 2 : 65535 },
+                            ],
+                          },
+                        },
+                        ams: {
+                          ams_exist_bits: '1',
+                          tray_exist_bits: '4',
+                          ams: [
+                            {
+                              id: 0,
+                              info: '03',
+                              tray: [{ id: 2, tag_uid: 'abc', tray_type: 'PLA' }],
+                            },
+                          ],
+                        },
+                      }),
+                })
+              if (packet.includes('pushall')) {
+                socket.write(status(false))
+                break
+              }
+              const cmd = JSON.parse(packet.subarray(packet.indexOf(123)).toString()).print
+              assert.equal(cmd.command, 'ams_change_filament')
+              assert.equal(cmd.ams_id, mini ? 255 : 0)
+              assert.equal(cmd.slot_id, mini ? 255 : 2)
+              assert.equal(cmd.target, mini ? 255 : 2)
+              assert.equal(cmd.extruder_id, mini ? undefined : 1)
+              assert.equal(cmd.tar_temp, 210)
+              moves++
+              socket.write(report({ ...cmd, result: 'success' }))
+              socket.write(status(true))
+              setTimeout(() => socket.write(status(true)), 2300)
+              break
+            }
             if (packet.includes('ams_filament_setting')) {
               writes++
               const cmd = JSON.parse(packet.subarray(packet.indexOf(123)).toString()).print
@@ -139,6 +187,7 @@ try {
   const [code] = await once(test, 'exit')
   assert.equal(code, 0)
   assert.equal(writes, 8)
+  assert.equal(moves, 2)
 } finally {
   server?.close()
   rmSync(dir, { recursive: true, force: true })

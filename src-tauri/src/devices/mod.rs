@@ -2,6 +2,7 @@ mod cameras;
 mod filament;
 pub(crate) mod jobs;
 pub mod media;
+mod motion;
 mod report;
 mod transport;
 use crate::{database, database::Result};
@@ -90,6 +91,7 @@ struct Worker {
     alive: Arc<AtomicBool>,
     status: Arc<Mutex<Value>>,
     sync: Arc<Mutex<Value>>,
+    motion: Arc<Mutex<Value>>,
 }
 impl Drop for Worker {
     fn drop(&mut self) {
@@ -138,6 +140,7 @@ fn resolve(dir: PathBuf, d: Profile, job: Value, alive: Arc<AtomicBool>) {
 fn start(dir: &Path, profile: Profile) -> Worker {
     let worker = Worker {
         profile: profile.clone(),
+        motion: Arc::new(Mutex::new(Value::Null)),
         sync: Arc::new(Mutex::new(json!({}))),
         alive: Arc::new(AtomicBool::new(true)),
         status: Arc::new(Mutex::new(json!({"connection":"Connecting"}))),
@@ -274,7 +277,21 @@ fn command(dir: &Path, fleet: &Fleet, op: &str, arg: Value) -> Result<Value> {
     if op == "add" && arg["editing"] != true && workers.iter().any(|w| w.profile.serial == serial) {
         return Err("Already added. Use Connection settings to edit this printer.".into());
     }
+    if matches!(op, "link" | "move" | "add" | "remove" | "logout")
+        && workers
+            .iter()
+            .any(|w| w.profile.serial == serial && w.motion.lock().unwrap()["state"] == "pending")
+    {
+        return Err("Wait for the current filament change to finish.".into());
+    }
     match op {
+        "move" => {
+            let worker = workers
+                .iter()
+                .find(|w| w.profile.serial == serial)
+                .ok_or("Select a printer.")?;
+            motion::start_change(dir, worker, &arg)?;
+        }
         "camera" | "forget" => cameras::update(dir, workers, &serial, arg, op == "forget")?,
         "logout" => {
             let index = workers
@@ -392,7 +409,10 @@ fn command(dir: &Path, fleet: &Fleet, op: &str, arg: Value) -> Result<Value> {
     let mut devices = vec![];
     for w in workers.iter() {
         let d = &w.profile;
-        devices.push(json!({"serial":d.serial,"name":d.name,"mode":d.mode,"model":d.model,"ip":d.ip,"cameras":cameras::list(d),"china":d.china,"status":*w.status.lock().unwrap(),"sync":*w.sync.lock().unwrap(),"feeds":jobs::feeds(&db,&d.serial)?}));
+        let status = w.status.lock().unwrap().clone();
+        let feeds = jobs::feeds(&db, &d.serial)?;
+        let controls = motion::controls(d, &status, &feeds);
+        devices.push(json!({"controls":controls,"motion":*w.motion.lock().unwrap(),"serial":d.serial,"name":d.name,"mode":d.mode,"model":d.model,"ip":d.ip,"cameras":cameras::list(d),"china":d.china,"status":status,"sync":*w.sync.lock().unwrap(),"feeds":feeds}));
     }
     let revision: i64 = db.query_row("SELECT revision FROM settings", [], |r| r.get(0))?;
     Ok(json!({"devices":devices,"history":jobs::history(&db)?,"revision":revision}))

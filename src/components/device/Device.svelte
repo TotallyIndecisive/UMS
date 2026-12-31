@@ -73,12 +73,62 @@
           x: active.find((x) => x.id === printer.feeds[slot.id]),
           tray: status.trays?.[slot.id],
           result: printer.sync?.[slot.id],
+          control: printer.controls?.[slot.id],
         }))
       : [],
   )
   const syncing = $derived(
     Object.values(printer?.sync ?? {}).some((result) => result.state === 'pending'),
   )
+  const moving = $derived(printer?.motion?.state === 'pending')
+  let nextSpools = $state<Record<string, string>>({})
+  let chooseNext = $state(false),
+    action = $state(''),
+    started = $state(false),
+    head = $state(''),
+    whichPrinter = $state('')
+  const available = $derived(
+    active.filter(
+      (x) => x.remaining > 0 && !fleet.devices.some((d) => Object.values(d.feeds).includes(x.id)),
+    ),
+  )
+  let loading = $derived(action === 'load')
+  const route = $derived(printer?.controls?.[source])
+  const feedKey = $derived(printer?.serial + '/' + source)
+  const chosen = $derived(available.find((x) => x.id === nextSpools[feedKey]))
+  const progress = $derived(
+    printer?.motion?.slot === source && printer.motion.action === action
+      ? printer.motion
+      : undefined,
+  )
+  const nozzle = (id: string) =>
+    id === 'nozzle' ? 'Nozzle' : id === 'left' ? 'Left nozzle' : 'Right nozzle'
+  function prepare(kind: string, slot: string) {
+    source = slot
+    whichPrinter = printer.serial
+    action = kind
+    started = false
+    chooseNext = !!nextSpools[feedKey]
+    head = kind === 'load' ? (route?.load.length === 1 ? route.load[0] : '') : (route?.unload ?? '')
+    if (popup.open) {
+      popup.scrollTop = 0
+      fault = ''
+    } else open('motion')
+  }
+  async function moveFilament() {
+    if (pending || moving || syncing || printer.serial !== whichPrinter || !head) return
+    const ok = await refresh('move', {
+      serial: whichPrinter,
+      slot: source,
+      action,
+      head,
+      spool: action === 'load' ? chosen?.id : printer.feeds[source] || '',
+    })
+    if (ok) {
+      started = true
+      if (action === 'load') delete nextSpools[feedKey]
+    }
+  }
   function assign(slot: string, spool: string) {
     return refresh('link', {
       serial: printer.serial,
@@ -101,7 +151,7 @@
       if (['add', 'remove', 'forget', 'logout', 'camera'].includes(op)) videoSource = 'model'
       if (op === 'add') selected = serial.trim().toUpperCase()
       if (op !== 'list') {
-        if (popup.open) popup.close()
+        if (op !== 'move' && popup.open) popup.close()
         fault = ''
       } else if (!pane && page !== 'settings') fault = ''
       if (!mock && !editing && result.revision > lib.revision) {
@@ -260,9 +310,9 @@
           <section>
             <h2>Loaded filament</h2>
             <p>Select the library spool in each loaded position.</p>
-            {#each feeds as { slot, x, tray, result }}
+            {#each feeds as { slot, x, tray, result, control }}
               <button
-                disabled={pending || syncing}
+                disabled={pending || syncing || moving}
                 class="feed"
                 onclick={() => {
                   source = slot.id
@@ -294,12 +344,41 @@
                   <span>{result.message}</span>
                   {#if result.state === 'unconfirmed'}<button
                       class="pill"
-                      disabled={syncing || pending}
+                      disabled={syncing || pending || moving}
                       onclick={() => assign(slot.id, x.id)}
                     >
                       Retry
                     </button>{/if}
                 </div>
+              {/if}
+              {#if printer.mode === 'LAN' && control}
+                <div class="motionBar">
+                  <button
+                    class="loadBtn"
+                    disabled={!!x || !control.load.length || pending || syncing || moving}
+                    onclick={() => prepare('load', slot.id)}
+                  >
+                    Load
+                  </button>
+                  <button
+                    class="unloadBtn"
+                    disabled={!control.unload || pending || syncing || moving}
+                    onclick={() => prepare('unload', slot.id)}
+                  >
+                    Unload
+                  </button>
+                </div>
+                {#if printer.motion?.slot === slot.id && printer.motion.state !== 'done'}
+                  <small class="motionHint" role="status">{printer.motion.message}</small>
+                {:else if control.reason}
+                  <small class="motionHint">{control.reason}</small>
+                {:else if !x && available.some((v) => v.id === nextSpools[printer.serial + '/' + slot.id])}
+                  <small class="motionHint">
+                    Next · {available.find(
+                      (v) => v.id === nextSpools[printer.serial + '/' + slot.id],
+                    )?.name}
+                  </small>
+                {/if}
               {/if}
             {/each}
           </section>
@@ -528,6 +607,114 @@
     {#if printer.feeds[source]}<button class="pill" onclick={() => assign(source, '')}>
         Unlink spool
       </button>{/if}
+  {:else if pane === 'motion' && printer?.serial === whichPrinter}
+    <h2 id="deviceTitle">
+      {started && moving
+        ? loading
+          ? 'Loading…'
+          : 'Unloading…'
+        : started && progress?.state === 'done'
+          ? loading
+            ? 'Filament loaded'
+            : 'Filament unloaded'
+          : started
+            ? 'Check printer'
+            : loading
+              ? 'Load filament'
+              : 'Unload filament'}
+    </h2>
+    <p>
+      {printer.name} · {slots(printer).find((v) => v.id === source)?.label}{head
+        ? ' · ' + nozzle(head)
+        : ''}
+    </p>
+    {#if started}
+      <p class="motionStatus" role="status">{progress?.message}</p>
+      {#if moving}<progress aria-label="Waiting for printer"></progress>
+        <p>
+          Closing this window leaves the change running. Follow the prompts on the printer.
+        </p>{/if}
+    {:else}
+      <p>
+        This starts a physical change and may heat the nozzle. Stay with the printer and follow its
+        prompts.
+      </p>
+      {#if !loading}<b>
+          {active.find((x) => x.id === printer.feeds[source])?.name ?? 'Detected filament'}
+        </b>
+      {:else if (route?.load.length ?? 0) > 1}
+        <label>
+          Feed destination<select bind:value={head}>
+            <option value="">Select an empty nozzle</option>{#each route?.load ?? [] as h}<option
+                value={h}
+              >
+                {nozzle(h)}
+              </option>{/each}
+          </select>
+        </label>
+      {/if}
+    {/if}
+    {#if !loading}
+      <label class="preselect">
+        <input
+          type="checkbox"
+          checked={chooseNext}
+          onchange={(e) => {
+            chooseNext = e.currentTarget.checked
+            if (!chooseNext) delete nextSpools[feedKey]
+          }}
+        /> Choose the next spool
+      </label>
+    {/if}
+    {#if (loading && !started) || (!loading && chooseNext)}
+      <label>
+        Library spool<select
+          aria-label="Library spool"
+          value={chosen?.id ?? ''}
+          onchange={(e) => (nextSpools[feedKey] = e.currentTarget.value)}
+        >
+          <option value="">Select filament</option>
+          {#each available as x}<option value={x.id}>
+              {x.name} · {x.material} · {grams(x.remaining)}
+            </option>{/each}
+        </select>
+      </label>
+      {#if !available.length}<p>No unassigned spools with filament remaining.</p>{/if}
+      {#if !loading}<p>
+          This selection stays ready for this feed until you load or quit UMS. Loading requires a
+          separate confirmation.
+        </p>{/if}
+    {/if}
+    {#if !started}
+      {#if route?.reason}<p>{route.reason}</p>{/if}
+      {#if !loading || chosen}
+        <p>
+          Requested nozzle temperature · {loading && chosen
+            ? Math.floor((chosen.temps[0] + chosen.temps[1]) / 2)
+            : 210} °C
+        </p>
+      {/if}
+      <button
+        class={loading ? 'loadBtn' : 'unloadBtn'}
+        disabled={pending ||
+          moving ||
+          syncing ||
+          !head ||
+          (loading ? !chosen || !route?.load.includes(head) : route?.unload !== head)}
+        onclick={moveFilament}
+      >
+        {loading ? 'Start load' : 'Start unload'}
+      </button>
+    {:else if !loading && progress?.state === 'done' && chosen}
+      <button
+        class="loadBtn"
+        disabled={!route?.load.length || moving || syncing}
+        onclick={() => prepare('load', source)}
+      >
+        Review load · {chosen.name}
+      </button>
+    {/if}
+    {#if started}<button class="pill" onclick={() => popup.close()}>Close</button>{/if}
   {:else if pane === 'manual'}
     <h2 id="deviceTitle">Review usage</h2>
     <p>
@@ -562,6 +749,66 @@
 </dialog>
 
 <style>
+  .motionBar {
+    display: flex;
+    gap: 9px;
+    margin: 6px 0 12px;
+  }
+  .loadBtn,
+  .unloadBtn {
+    flex: 1;
+    min-height: 44px;
+    padding: 10px 16px;
+    color: white;
+    border-radius: 26px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  .loadBtn {
+    background: #137344;
+  }
+  .unloadBtn {
+    background: #ba3038;
+  }
+  .loadBtn:disabled,
+  .unloadBtn:disabled {
+    background: var(--line);
+    color: var(--ash);
+    cursor: not-allowed;
+    opacity: 1;
+  }
+  .motionHint {
+    display: block;
+    margin: 0 0 14px;
+    overflow-wrap: anywhere;
+  }
+  .preselect {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 16px 0;
+  }
+  .preselect input {
+    width: 20px;
+    height: 20px;
+    accent-color: #137344;
+  }
+  .motionStatus {
+    font-weight: 650;
+    color: var(--ink);
+  }
+  progress {
+    width: 100%;
+    accent-color: #137344;
+  }
+  .deviceDialog select {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .deviceDialog :is(.loadBtn, .unloadBtn) {
+    margin: 14px 8px 0 0;
+    max-width: 100%;
+  }
   .dashboard {
     padding-bottom: 60px;
   }

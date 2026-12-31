@@ -67,3 +67,12 @@ Use disposable spools and export both libraries first. Pair between prints. Keep
 5. Pause sync during a print with both monitors open. Resume after completion. Repeatedly use **Sync now**, then restart both apps and verify balances. If only the tablet saw the print, check **Review usage** against existing receipts before entering weights.
 6. Edit the same spool offline on both devices. Verify that conflicting edits require a choice and that keeping a stale tablet edit cannot overwrite a newer Mac deduction. Confirm recovery after the Mac sleeps or changes address.
 7. Once there are no pending changes, disconnect the tablet, then the Mac. Verify the old invite no longer pairs. Avoid monitoring the same print independently after disconnecting.
+
+### Physical filament changes
+
+1. Run `npm run test:lan` for a simulated A1 mini unload and X2D AMS load. The fixture checks the target, nozzle, temperature, single command and delayed sensor confirmation. Run `npm run test:ui` and `npm run test:android` for both Device interfaces.
+2. Leave the X2D on Cloud for the first pass. Verify it shows no physical controls. With the A1 mini on LAN, verify that both controls are disabled during a print and a pause. Check them again after the printer returns to idle.
+3. Stay beside the idle A1 mini with a known external spool. Check the nozzle temperature and feed displayed before confirming. Follow all printer prompts. Verify red Unload, the progress dialog, optional replacement selection and a cleared assignment after the sensor settles.
+4. Check that preselection alone causes no motion. Reopen Load, verify the chosen spool and confirm separately. Verify the printer settings, paired library, unchanged weight and disabled Load button.
+5. When an X2D is available on LAN, compare both reported nozzle routes to the printer before confirming. Check each supported external feed and an AMS 2 Pro slot. Ensure the other head and neighbouring tray assignments stay unchanged. Skip any uncertain routing.
+6. For a rejected or interrupted operation, check the physical printer first. Confirm UMS never resends the motion on reconnect and that a manual inventory correction remains available.

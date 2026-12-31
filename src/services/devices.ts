@@ -17,6 +17,8 @@ export type Printer = {
   mode: string
   china?: boolean
   ip: string
+  controls?: Record<string, { load: string[]; unload?: string; reason?: string }>
+  motion?: { action: string; slot: string; state: 'pending' | 'done' | 'error'; message: string }
   feeds: Record<string, string>
   sync?: Record<string, { state: 'pending' | 'confirmed' | 'unconfirmed'; message: string }>
   status: {

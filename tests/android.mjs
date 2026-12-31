@@ -1,3 +1,4 @@
+import { testMotion } from './motion.mjs'
 import { testBatch } from './batch.mjs'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
@@ -66,6 +67,7 @@ try {
   await page.setViewportSize({ width: 360, height: 740 })
   await tap('#device')
   await page.waitForSelector('.viewer input[type=range]')
+  await testMotion(page)
   await tap('.viewer .expand')
   await page.waitForSelector('.viewer.expanded')
   await page.setViewportSize({ width: 800, height: 360 })

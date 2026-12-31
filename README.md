@@ -56,11 +56,23 @@ The **3D model** tab reads the current sliced file over local FTPS and follows t
 
 **Settings** also includes printer management, per-printer Cloud sign-out, appearance, currency and library backups. **About** checks GitHub for stable Mac releases containing a DMG and opens Releases for manual installation.
 
+### Load or unload over LAN
+
+On macOS and Android, open **Device → Loaded filament** for an A1 mini or X2D configured in LAN mode. Cloud profiles hide physical controls. A LAN profile requires a reachable printer that permits local commands. Confirm each physical operation while beside the printer. The nozzle can heat and the feed mechanism can move. Follow the printer display.
+
+- **Unload** appears in red for a detected, occupied feed. Confirm with **Start unload**. Tick **Choose the next spool** before or during unloading to prepare a replacement from your library. The choice stays local to this feed until loaded or UMS quits. Loading requires its own confirmation.
+- **Load** appears in green for an unassigned feed with an empty nozzle. Select a library spool, check the requested temperature and confirm with **Start load**. For the X2D, check the displayed destination and select a nozzle if both are empty. An AMS 2 Pro tray needs a detected spool first. Unloading retracts material from the nozzle. Follow the printer prompts for removing or replacing the physical spool.
+- Both buttons stay disabled while printing, preparing, paused, offline or waiting for reliable sensor data. A saved library assignment can differ from the physical sensor. Verify the actual feed before using **Unlink spool** to correct a stale assignment.
+- UMS waits for repeated sensor confirmation before changing the assignment. Load requests use the midpoint of the saved nozzle range, restricted to ranges within 150–300 °C. Unload requests use the [Bambu Studio default](https://github.com/bambulab/BambuStudio/blob/master/src/slic3r/GUI/DeviceManager.hpp) of 210 °C. Use the printer directly if the displayed temperature is inappropriate for the material.
+- Closing the progress dialog leaves the command running. If the connection drops or confirmation times out, check the printer before doing anything else. UMS never automatically retries motion or sends fallback extrusion instructions. Loading and unloading leave spool weights unchanged.
+
+The [Bambu Studio filament command](https://github.com/bambulab/BambuStudio/blob/master/src/slic3r/GUI/DeviceManager.cpp) is implemented against simulated printers. Physical firmware compatibility still needs testing.
+
 ### Print tracking
 
 Under **Loaded filament**, select each spool before starting a job. UMS displays external feeds by default and adds trays when the printer reports an AMS. Remove an existing link before assigning that spool elsewhere.
 
-1. Finish unloading and loading the filament on the printer. While idle, open **Device → Loaded filament**. Select the external position or the X2D’s specific **AMS 2 Pro** slot (A1–A4 on the first unit) and choose the matching library spool.
+1. If you changed filament using the printer screen, finish loading first. While idle, open **Device → Loaded filament**. Select the external position or the X2D’s specific **AMS 2 Pro** slot (A1–A4 on the first unit) and choose the matching library spool.
 2. UMS saves the link and sends the material preset, colour and nozzle temperature range over local MQTT. This changes spool metadata only. It does not drive the extruder or start heating. The printer must report the selected AMS 2 Pro slot as loaded and ready. UMS leaves RFID-managed spools, other AMS types and unlinking local to the library.
 3. Wait for confirmation. If UMS reports that it only saved the link, check the printer display before using **Retry**. A Cloud-connected printer must also allow local MQTT on the same network. Some firmware requires LAN Only and Developer Mode, which can disable Cloud services. UMS never changes those modes. A failed attempt is never replayed on reconnect.
 
@@ -105,7 +117,7 @@ This opens the desktop app and starts the local development server. The first Ru
 | `npm run check` | Check Svelte, TypeScript and Rust |
 | `npm test` | Run inventory and database tests |
 | `npm run test:ui` | Test the interface in a fresh Chrome profile |
-| `npm run test:lan` | Check status, external spools and AMS settings against a loopback TLS simulator on port 8883 |
+| `npm run test:lan` | Check status, load and unload commands, external spools and AMS settings against a loopback TLS simulator on port 8883 |
 | `npm run test:native` | Build and run an offline debug WebView with a temporary SQLite library |
 | `npm run build` | Build the standalone Mac application |
 | `npm run package` | Build the Apple Silicon app and disk image |

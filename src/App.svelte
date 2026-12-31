@@ -1,4 +1,5 @@
 <script lang="ts">
+  import brandIcon from './assets/icons/spool-white.png'
   import { invoke } from '@tauri-apps/api/core'
   import { appVersion } from './services/version'
   import { onMount, tick, untrack } from 'svelte'
@@ -214,23 +215,7 @@
         if (android) window.scrollTo(0, 0)
       }}
     >
-      <svg
-        width="42"
-        height="36"
-        viewBox="0 0 42 36"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="3.2"
-      >
-        <g transform="rotate(30 21 18)">
-          <ellipse cx="13" cy="18" rx="7" ry="15" /><ellipse
-            cx="21"
-            cy="18"
-            rx="7"
-            ry="15"
-          /><ellipse cx="29" cy="18" rx="7" ry="15" />
-        </g>
-      </svg>Update My Spool
+      <img class="brandIcon" src={brandIcon} alt="" />Update My Spool
     </a>
     {#if !android}<nav>
         <a

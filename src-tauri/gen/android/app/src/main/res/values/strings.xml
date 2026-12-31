@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">"Update My Spool"</string>
-    <string name="main_activity_title">"Update My Spool"</string>
+    <string name="app_name">UMS</string>
+    <string name="main_activity_title">UMS</string>
 </resources>

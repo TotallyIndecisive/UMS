@@ -21,6 +21,15 @@ fn tray(s: &mut Value, key: &str, t: &Value) {
     }
 }
 pub fn merge(s: &mut Value, p: &Value) {
+    if let Some(v) = num(&p["ams_status"]) {
+        s["amsBusy"] = json!(!matches!(v >> 8, 0 | 3));
+    }
+    if let Some(v) = num(&p["ams"]["tray_now"]) {
+        s["trayNow"] = json!(v);
+    }
+    if let Some(v) = num(&p["print_error"]) {
+        s["printError"] = json!(v);
+    }
     if let Some(url) = p["ipcam"]["rtsp_url"].as_str() {
         s["videoDisabled"] = json!(matches!(url, "disable" | "disabled"));
         if let Ok(addr) = tauri::Url::parse(url) {
@@ -108,6 +117,7 @@ pub fn merge(s: &mut Value, p: &Value) {
             }
         }
         if !h["snow"].is_null() {
+            s[name]["empty"] = json!(matches!(num(&h["snow"]), Some(255 | 65535)));
             s[name]["slot"] = json!(slot(&h["snow"]))
         }
     }

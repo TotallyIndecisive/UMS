@@ -104,10 +104,16 @@ fn slice_metadata_is_bounded() {
 pub fn listen(d: &Profile, event: impl FnMut(Option<Value>) -> bool) -> Result<()> {
     session(d, event, None)
 }
+pub(super) trait LocalWrite {
+    fn check(&self) -> Result<()>;
+    fn refresh(&mut self) -> bool;
+    fn on_report(&mut self, report: &Value, model: &str) -> Result<Option<Value>>;
+    fn confirmed(&self) -> bool;
+}
 pub(super) fn session(
     d: &Profile,
     mut event: impl FnMut(Option<Value>) -> bool,
-    mut change: Option<&mut filament::Change>,
+    mut change: Option<&mut dyn LocalWrite>,
 ) -> Result<()> {
     if change.is_some() && d.mode != "LAN" {
         return Err("Local connection required.".into());
@@ -230,7 +236,7 @@ pub(super) fn session(
                                     .write(&mut packet)
                                     .map_err(|_| "Invalid filament request")?;
                                 }
-                                if write.confirmed {
+                                if write.confirmed() {
                                     return Ok(());
                                 }
                             }

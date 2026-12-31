@@ -1,5 +1,5 @@
 import { read } from './mock'
-import { supportsWrite, type Fleet, type Printer } from './devices'
+import { slots, supportsWrite, type Fleet, type Printer } from './devices'
 const base = { connection: 'Online', state: 'IDLE', wifi: '−52 dBm', bed: 27 }
 let devices: Printer[] = [
   {
@@ -72,6 +72,41 @@ export function fixture(op: string, arg: Record<string, unknown>): Fleet {
     }
   }
   if (op === 'logout' && selected) selected.status = { connection: 'Signed out' }
+  if (op === 'move' && selected) {
+    const key = String(arg.slot),
+      action = String(arg.action)
+    const available = selected.controls?.[key]
+    if (
+      !available ||
+      selected.mode !== 'LAN' ||
+      selected.status.state !== 'IDLE' ||
+      selected.motion?.state === 'pending' ||
+      (action === 'load'
+        ? !available.load.includes(String(arg.head))
+        : available.unload !== arg.head)
+    )
+      throw Error('Printer is unavailable.')
+    selected.motion = {
+      slot: key,
+      action,
+      state: 'pending',
+      message: 'Follow the printer screen. Waiting for the filament sensor…',
+    }
+    setTimeout(() => {
+      if (action === 'load') selected.feeds[key] = String(arg.spool)
+      else delete selected.feeds[key]
+      if (selected.sync) delete selected.sync[key]
+      selected.motion = {
+        slot: key,
+        action,
+        state: 'done',
+        message:
+          action === 'load'
+            ? 'Filament detected. Spool linked.'
+            : 'Filament unloaded. Feed unlinked.',
+      }
+    }, 650)
+  }
   if (op === 'link' && selected) {
     const slot = String(arg.slot)
     selected.feeds[slot] = String(arg.spool)
@@ -95,6 +130,20 @@ export function fixture(op: string, arg: Record<string, unknown>): Fleet {
         }
       }
     }
+  }
+  for (const d of devices) {
+    if (d.mode !== 'LAN') continue
+    const controls: NonNullable<Printer['controls']> = {}
+    for (const { id } of slots(d)) {
+      const heads = d.model === 'X2D' ? ['right', 'left'] : ['nozzle']
+      controls[id] =
+        d.status.state !== 'IDLE' || d.status.connection !== 'Online' || d.status.trays?.[id]?.empty
+          ? { load: [], reason: 'Printer or tray unavailable.' }
+          : d.feeds[id]
+            ? { load: [], unload: heads[0] }
+            : { load: heads }
+    }
+    d.controls = controls
   }
   return { devices: structuredClone(devices), history: [], revision: -1 }
 }

@@ -86,6 +86,17 @@ footer {
   height: 84px;
   border-bottom: 1px solid var(--line);
 }
+.brandIcon {
+  width: 40px;
+  aspect-ratio: 1;
+  padding: 3px;
+  border-radius: 25%;
+  background: #121314;
+}
+.dark .brandIcon {
+  background: transparent;
+  padding: 0;
+}
 .brand {
   font-size: 21px;
   font-weight: 700;
@@ -451,7 +462,7 @@ p {
     font-size: 17px;
     gap: 4px;
   }
-  .brand svg {
+  .brandIcon {
     width: 30px;
   }
   .nav {

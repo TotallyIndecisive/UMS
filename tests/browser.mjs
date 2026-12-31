@@ -1,3 +1,4 @@
+import { testMotion } from './motion.mjs'
 import { testBatch } from './batch.mjs'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
@@ -33,6 +34,7 @@ try {
   await page.waitForSelector('.dashboard .feed')
   assert.equal(await page.locator('.dashboard .feed').count(), 1)
   await page.waitForSelector('.viewer input[type=range]')
+  await testMotion(page)
   await capture('ums-mini')
   await click('.feed:has-text("External spool")')
   await click('.options .feed:has-text("Tropical Blue")')

@@ -18,6 +18,25 @@ fn location(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map_err(|e| e.to_string())
 }
 
+// No URL or user data is accepted from the webview.
+#[tauri::command]
+async fn open_kofi() -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    return platform::android::call("openKofi", serde_json::json!({}))
+        .map(|_| ())
+        .ok_or_else(|| "Could not open Ko-fi.".into());
+    #[cfg(target_os = "macos")]
+    return std::process::Command::new("/usr/bin/open")
+        .arg("https://ko-fi.com/totallyindecisive#payment-widget")
+        .status()
+        .map_err(|e| e.to_string())?
+        .success()
+        .then_some(())
+        .ok_or_else(|| "Could not open Ko-fi.".into());
+    #[cfg(not(any(target_os = "macos", target_os = "android")))]
+    Err("Opening Ko-fi is unavailable on this platform.".into())
+}
+
 #[tauri::command]
 fn library(app: tauri::AppHandle) -> Result<Library, String> {
     database::open(&location(&app)?)
@@ -139,6 +158,7 @@ pub fn run() {
             devices::media::stop_camera,
             devices::media::preview,
             platform::android::viewer_fullscreen,
+            open_kofi,
             library,
             sync::library_sync,
             change_library,
@@ -173,6 +193,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             devices::printers,mac_release,devices::media::start_camera,devices::media::camera_frame,devices::media::stop_camera,devices::media::preview,
+            open_kofi,
             library,
             sync::library_sync,
             change_library,
@@ -186,6 +207,7 @@ pub fn run() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         devices::printers,
         mac_release,
+        open_kofi,
         devices::media::start_camera,
         devices::media::camera_frame,
         devices::media::stop_camera,

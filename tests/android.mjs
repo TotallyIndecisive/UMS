@@ -1,3 +1,4 @@
+import { checkSupport } from './support.mjs'
 import { testMotion } from './motion.mjs'
 import { testBatch } from './batch.mjs'
 import { chromium } from 'playwright'
@@ -45,6 +46,7 @@ try {
     await page.setViewportSize({ width, height })
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
     await check('library-' + width)
+    await checkSupport(page)
     await tap('.card')
     await check('editor-' + width)
     await page.goBack()

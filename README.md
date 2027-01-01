@@ -4,6 +4,8 @@ UMS tracks physical filament spools, remaining weight and inventory value on mac
 
 [Changelog](CHANGELOG.md) · [Manual checks](docs/testing.md)
 
+UMS is open source under the [MIT licence](LICENSE). Fork it, adapt it or contribute fixes. If you’d like to support development, [donate on Ko-fi](https://ko-fi.com/totallyindecisive#payment-widget). All features are available without a donation.
+
 ## Features
 
 - Browse spools grouped by material in a grid or list. Search by brand, material or name.
@@ -128,6 +130,12 @@ This opens the desktop app and starts the local development server. The first Ru
 Find the results under `src-tauri/target/release/bundle/`. If the original app is installed, open the new build directly from this folder to avoid replacing a same-named application.
 
 ## Configuration and data
+
+The library and printer profiles are stored on your device. Pairing shares library data with your chosen device. Optional Bambu Cloud connections and manual GitHub update checks use their respective online services.
+
+The yellow cup beside the theme switch uses a bundled icon. UMS contacts no Ko-fi services at startup. Selecting the cup opens the public donation page in your browser without attaching inventory, printer or account details. Ko-fi handles payments outside UMS.
+
+Keep personal exports, screenshots and diagnostics outside the repository. Before publishing a fork or submitting a change, review the staged diff for private data, including files saved under custom names.
 
 The library works offline without an account or printer. Settings controls the currency label and backups. Currency changes preserve the entered amounts without exchange-rate conversion. Prices are stored in hundredths, including when displayed as whole yen.
 

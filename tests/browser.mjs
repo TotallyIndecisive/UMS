@@ -1,3 +1,4 @@
+import { checkSupport } from './support.mjs'
 import { testMotion } from './motion.mjs'
 import { testBatch } from './batch.mjs'
 import { chromium } from 'playwright'
@@ -30,6 +31,7 @@ try {
   await page.waitForSelector('.card')
   assert.equal(await count(), 8)
   await capture('ums-library')
+  await checkSupport(page)
   await click('nav a[href="#device"]')
   await page.waitForSelector('.dashboard .feed')
   assert.equal(await page.locator('.dashboard .feed').count(), 1)

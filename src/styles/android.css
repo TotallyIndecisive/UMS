@@ -14,6 +14,21 @@ html.android {
   font-size: 19px;
   gap: 7px;
 }
+.android .nav .actions {
+  flex: none;
+}
+.android .shortName {
+  display: none;
+}
+@media (max-width: 389px), (orientation: landscape) and (max-height: 700px) and (max-width: 779px) {
+  .android .fullName {
+    display: none;
+  }
+  .android .shortName {
+    display: inline;
+  }
+}
+.android #kofi,
 .android #theme,
 .android #layout,
 .android .close {
@@ -331,7 +346,7 @@ html.android {
     position: absolute;
     top: 3px;
     bottom: auto;
-    right: max(calc(4% + 54px), calc(50% - 546px));
+    right: max(calc(4% + 170px), calc(50% - 430px));
     left: auto;
     transform: none;
     width: 308px;

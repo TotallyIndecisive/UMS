@@ -4,6 +4,8 @@
 
 ### Added
 
+- Optional Ko-fi support button beside the theme switch on macOS and Android. The local icon opens the donation page in the system browser.
+
 - Black spool on UMS yellow for macOS and Android launchers, a white spool in the app header and the shorter UMS label on Android.
 
 - LAN load and unload controls for A1 mini and X2D on macOS and Android, with nozzle selection, progress, optional 5, 10 or 15 second auto-load and sensor-confirmed assignments. Standalone A1 mini printers now recognise removal during cooldown even when the tray number is stale and only temperatures keep updating.

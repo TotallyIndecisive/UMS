@@ -1,6 +1,8 @@
 package com.totallyindecisive.ums
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -35,6 +37,16 @@ class SliceArgs {
 
 @TauriPlugin
 class PrinterPlugin(private val activity: Activity) : Plugin(activity) {
+    @Command fun openKofi(invoke: Invoke) {
+        val url = Uri.parse("https://ko-fi.com/totallyindecisive#payment-widget")
+        try {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, url))
+            invoke.resolve(JSObject().apply { put("data", "opened") })
+        } catch (_: android.content.ActivityNotFoundException) {
+            invoke.reject("No browser available.")
+        }
+    }
+
     private val viewer = AndroidViewer(activity)
     @Command fun openVideo(invoke: Invoke) = viewer.open(invoke)
     @Command fun readVideo(invoke: Invoke) = viewer.read(invoke)

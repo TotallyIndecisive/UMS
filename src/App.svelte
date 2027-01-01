@@ -1,4 +1,5 @@
 <script lang="ts">
+  import coffeeIcon from './assets/icons/ko-fi.svg'
   import brandIcon from './assets/icons/spool-white.png'
   import { invoke } from '@tauri-apps/api/core'
   import { appVersion } from './services/version'
@@ -6,6 +7,19 @@
   import { monitor } from './services/sync.svelte'
   import Batch from './components/filament/Batch.svelte'
   import Device from './components/device/Device.svelte'
+  let supportError = $state(false)
+  async function support() {
+    supportError = false
+    if (mock) {
+      window.open('https://ko-fi.com/totallyindecisive#payment-widget', '_blank', 'noopener,noreferrer')
+      return
+    }
+    try {
+      await invoke('open_kofi')
+    } catch {
+      supportError = true
+    }
+  }
   let page = $state('library')
   let section = $state('Connected devices')
   function preferences(tab = 'Connected devices') {
@@ -215,7 +229,8 @@
         if (android) window.scrollTo(0, 0)
       }}
     >
-      <img class="brandIcon" src={brandIcon} alt="" />Update My Spool
+      <img class="brandIcon" src={brandIcon} alt="" /><span class="fullName">Update My Spool</span>
+      {#if android}<span class="shortName">UMS</span>{/if}
     </a>
     {#if !android}<nav>
         <a
@@ -251,6 +266,14 @@
       </nav>{/if}
     <div class="actions">
       <button
+        id="kofi"
+        aria-label="Support Update My Spool on Ko-fi (opens in browser)"
+        title="Support Update My Spool on Ko-fi"
+        onclick={support}
+      >
+        <img src={coffeeIcon} alt="" />
+      </button>
+      <button
         id="theme"
         disabled={!ready || busy}
         aria-label="Toggle dark mode"
@@ -281,6 +304,12 @@
         </button>{/if}
     </div>
   </div>
+  {#if supportError}
+    <p class="wrap" role="alert">
+      Couldn’t open the browser. Visit ko-fi.com/totallyindecisive.
+      <button onclick={() => (supportError = false)}>Dismiss</button>
+    </p>
+  {/if}
 </header>
 {#if android && ready}
   <nav class="dock" aria-label="Library navigation">

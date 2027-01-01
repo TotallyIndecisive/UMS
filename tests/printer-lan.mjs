@@ -42,7 +42,8 @@ try {
   )
   server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (socket) => {
     const index = connection++
-    const ams = index >= 4
+    const ams = index >= 4 && index <= 8
+    let moved = false
     const unit = index === 8 ? 1 : 0
     const slot = index === 8 ? 2 : index - 4
     let input = Buffer.alloc(0)
@@ -66,14 +67,18 @@ try {
             break
           case 48:
             assert.ok(packet.includes('device/TEST123456/request'))
-            if (index >= 9) {
-              const mini = index === 9
+            if (index >= 9 && index !== 11) {
+              const mini = index === 9 || index === 10
+              const loading = index === 10
               const status = (done) =>
                 report({
                   gcode_state: 'IDLE',
                   ams_status: 0,
                   ...(mini
-                    ? { hw_switch_state: done ? 0 : 1 }
+                    ? {
+                        hw_switch_state: String(Number(done === loading)),
+                        ams: { tray_now: loading ? '255' : '254', ams_exist_bits: '0' },
+                      }
                     : {
                         device: {
                           extruder: {
@@ -97,20 +102,32 @@ try {
                       }),
                 })
               if (packet.includes('pushall')) {
-                socket.write(status(false))
+                socket.write(
+                  moved && mini
+                    ? report({ nozzle_temper: 158, nozzle_target_temper: 0 })
+                    : status(moved),
+                )
                 break
               }
               const cmd = JSON.parse(packet.subarray(packet.indexOf(123)).toString()).print
               assert.equal(cmd.command, 'ams_change_filament')
               assert.equal(cmd.ams_id, mini ? 255 : 0)
-              assert.equal(cmd.slot_id, mini ? 255 : 2)
+              assert.equal(cmd.slot_id, mini ? (loading ? 0 : 255) : 2)
               assert.equal(cmd.target, mini ? 255 : 2)
               assert.equal(cmd.extruder_id, mini ? undefined : 1)
               assert.equal(cmd.tar_temp, 210)
+              assert.equal(moved, false)
+              moved = true
               moves++
               socket.write(report({ ...cmd, result: 'success' }))
               socket.write(status(true))
-              setTimeout(() => socket.write(status(true)), 2300)
+              setTimeout(
+                () =>
+                  socket.write(
+                    mini ? report({ nozzle_temper: 151, nozzle_target_temper: 0 }) : status(true),
+                  ),
+                2300,
+              )
               break
             }
             if (packet.includes('ams_filament_setting')) {
@@ -119,7 +136,7 @@ try {
               assert.equal(cmd.ams_id, ams ? unit : index === 3 ? 254 : 255)
               assert.equal(cmd.tray_id, ams ? slot : 254)
               assert.equal(cmd.slot_id, ams ? slot : 0)
-              assert.equal(cmd.tray_color, '1188EEFF')
+              assert.equal(cmd.tray_color, index === 11 ? 'DD1122FF' : '1188EEFF')
               assert.equal(cmd.tray_type, 'PLA')
               assert.equal(cmd.tray_info_idx, 'GFL99')
               assert.equal(cmd.nozzle_temp_min, 190)
@@ -186,8 +203,8 @@ try {
   )
   const [code] = await once(test, 'exit')
   assert.equal(code, 0)
-  assert.equal(writes, 8)
-  assert.equal(moves, 2)
+  assert.equal(writes, 9)
+  assert.equal(moves, 3)
 } finally {
   server?.close()
   rmSync(dir, { recursive: true, force: true })

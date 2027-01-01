@@ -164,7 +164,7 @@ fn start(dir: &Path, profile: Profile) -> Worker {
             }
         }
         while alive.load(Ordering::Acquire) {
-            let mut s = json!({});
+            let connection_id = uuid::Uuid::new_v4().to_string();
             let mut last = Value::Null;
             let result = transport::listen(&profile, |p| {
                 if !alive.load(Ordering::Acquire) {
@@ -172,9 +172,16 @@ fn start(dir: &Path, profile: Profile) -> Worker {
                 }
                 let Some(p) = p else { return true };
                 wait = 3;
-                report::merge(&mut s, &p);
-                s["seen"] = json!(now());
-                s["connection"] = json!("Online");
+                let s = {
+                    let mut live = status.lock().unwrap();
+                    if live["connectionId"] != connection_id {
+                        *live = json!({"connectionId":connection_id});
+                    }
+                    report::merge(&mut live, &p);
+                    live["seen"] = json!(now());
+                    live["connection"] = json!("Online");
+                    live.clone()
+                };
                 let key = json!([
                     s["state"],
                     s["start"],
@@ -197,12 +204,12 @@ fn start(dir: &Path, profile: Profile) -> Worker {
                             }
                         }
                         Err(_) => {
-                            s["warning"] =
+                            status.lock().unwrap()["warning"] =
                                 json!("Could not record this print. Check library access.")
                         }
                     }
                 }
-                *status.lock().unwrap() = s.clone();
+
                 true
             });
             let reason = result.err().map(|e| e.to_string()).unwrap_or_default();

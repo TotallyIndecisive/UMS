@@ -82,6 +82,14 @@
   )
   const moving = $derived(printer?.motion?.state === 'pending')
   let nextSpools = $state<Record<string, string>>({})
+  let delay = $state(0),
+    seconds = $state(0),
+    unloadId = $state(''),
+    autoSpool = $state('')
+  function cancelAuto() {
+    delay = seconds = 0
+    autoSpool = ''
+  }
   let chooseNext = $state(false),
     action = $state(''),
     started = $state(false),
@@ -89,7 +97,15 @@
     whichPrinter = $state('')
   const available = $derived(
     active.filter(
-      (x) => x.remaining > 0 && !fleet.devices.some((d) => Object.values(d.feeds).includes(x.id)),
+      (x) =>
+        x.remaining > 0 &&
+        !fleet.devices.some((d) =>
+          Object.entries(d.feeds).some(
+            ([key, id]) =>
+              id === x.id &&
+              !(d.serial === whichPrinter && key === source && d.controls?.[key]?.empty),
+          ),
+        ),
     ),
   )
   let loading = $derived(action === 'load')
@@ -104,6 +120,8 @@
   const nozzle = (id: string) =>
     id === 'nozzle' ? 'Nozzle' : id === 'left' ? 'Left nozzle' : 'Right nozzle'
   function prepare(kind: string, slot: string) {
+    cancelAuto()
+    unloadId = ''
     source = slot
     whichPrinter = printer.serial
     action = kind
@@ -115,7 +133,50 @@
       fault = ''
     } else open('motion')
   }
-  async function moveFilament() {
+  // Never persist or replay a timed load. Only the original visible dialog
+  // can issue the follow-up for this specific successful unload.
+  function checkAuto() {
+    if (!delay || !started || loading || pending) return
+    if (
+      !popup.open ||
+      page !== 'device' ||
+      document.hidden ||
+      pane !== 'motion' ||
+      printer?.serial !== whichPrinter ||
+      printer.mode !== 'LAN' ||
+      printer.status.connection !== 'Online' ||
+      !progress ||
+      progress.id !== unloadId ||
+      progress.state === 'error' ||
+      !chosen ||
+      JSON.stringify(chosen) !== autoSpool ||
+      fault
+    ) {
+      cancelAuto()
+      return
+    }
+    if (progress.state === 'pending') return
+    if (!progress.completed || !route?.load.includes(head) || syncing || printer.feeds[source]) {
+      cancelAuto()
+      fault = 'Auto-load cancelled. Check the printer and feed.'
+      return
+    }
+    const left = progress.completed + delay * 1000 - Date.now()
+    if (left < -1500) {
+      cancelAuto()
+      fault = 'Auto-load expired. Start the load manually.'
+      return
+    }
+    seconds = Math.max(0, Math.ceil(left / 1000))
+    if (left <= 0) {
+      const followUp = { afterUnload: unloadId, delay }
+      cancelAuto()
+      action = 'load'
+      started = false
+      void moveFilament(followUp)
+    }
+  }
+  async function moveFilament(followUp?: { afterUnload: string; delay: number }) {
     if (pending || moving || syncing || printer.serial !== whichPrinter || !head) return
     const ok = await refresh('move', {
       serial: whichPrinter,
@@ -123,10 +184,14 @@
       action,
       head,
       spool: action === 'load' ? chosen?.id : printer.feeds[source] || '',
+      previous: printer.feeds[source],
+      expectedSpool: followUp ? JSON.parse(JSON.stringify(chosen)) : undefined,
+      ...followUp,
     })
     if (ok) {
       started = true
       if (action === 'load') delete nextSpools[feedKey]
+      else unloadId = progress?.id ?? ''
     }
   }
   function assign(slot: string, spool: string) {
@@ -177,9 +242,24 @@
     }
     if (android) window.addEventListener('popstate', back)
     refresh()
-    const timer = setInterval(() => refresh(), 2000)
+    let lastPoll = Date.now()
+    const timer = setInterval(() => {
+      if (Date.now() - lastPoll >= (pane === 'motion' || moving ? 500 : 2000)) {
+        lastPoll = Date.now()
+        void refresh()
+      }
+      checkAuto()
+    }, 200)
+    function visibility() {
+      if (document.hidden) cancelAuto()
+      else void refresh()
+    }
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('pagehide', cancelAuto)
     return () => {
       clearInterval(timer)
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('pagehide', cancelAuto)
       window.removeEventListener('popstate', back)
     }
   })
@@ -330,13 +410,21 @@
                 <span>
                   <small>
                     {slot.label}
-                    {tray?.empty ? '· Empty' : tray?.material ? '· ' + tray.material : ''}
+                    {control?.empty
+                      ? '· No filament detected'
+                      : control?.unload
+                        ? '· Filament detected'
+                        : tray?.empty
+                          ? '· Empty'
+                          : tray?.material
+                            ? '· ' + tray.material
+                            : ''}
                     {tray?.rfid ? '· RFID' : ''}
                   </small>
-                  <b>{x ? x.name : 'Select spool'}</b>
+                  <b>{x ? (control?.empty ? 'Previous · ' : '') + x.name : 'Select spool'}</b>
                 </span><span>{x ? grams(x.remaining) : '↗'}</span>
               </button>
-              {#if result && x}
+              {#if result && x && !control?.empty}
                 <div
                   class={{ syncNote: true, confirmed: result.state === 'confirmed' }}
                   role="status"
@@ -355,7 +443,11 @@
                 <div class="motionBar">
                   <button
                     class="loadBtn"
-                    disabled={!!x || !control.load.length || pending || syncing || moving}
+                    disabled={(!!x && !control.empty) ||
+                      !control.load.length ||
+                      pending ||
+                      syncing ||
+                      moving}
                     onclick={() => prepare('load', slot.id)}
                   >
                     Load
@@ -458,6 +550,7 @@
   aria-labelledby="deviceTitle"
   onclose={() => {
     if (android && history.state?.deviceDialog) history.back()
+    cancelAuto()
     pane = ''
     secret = ''
     fault = ''
@@ -658,10 +751,14 @@
       <label class="preselect">
         <input
           type="checkbox"
+          disabled={pending || seconds > 0}
           checked={chooseNext}
           onchange={(e) => {
             chooseNext = e.currentTarget.checked
-            if (!chooseNext) delete nextSpools[feedKey]
+            if (!chooseNext) {
+              cancelAuto()
+              delete nextSpools[feedKey]
+            }
           }}
         /> Choose the next spool
       </label>
@@ -669,9 +766,13 @@
     {#if (loading && !started) || (!loading && chooseNext)}
       <label>
         Library spool<select
+          disabled={pending || seconds > 0}
           aria-label="Library spool"
           value={chosen?.id ?? ''}
-          onchange={(e) => (nextSpools[feedKey] = e.currentTarget.value)}
+          onchange={(e) => {
+            cancelAuto()
+            nextSpools[feedKey] = e.currentTarget.value
+          }}
         >
           <option value="">Select filament</option>
           {#each available as x}<option value={x.id}>
@@ -680,10 +781,36 @@
         </select>
       </label>
       {#if !available.length}<p>No unassigned spools with filament remaining.</p>{/if}
-      {#if !loading}<p>
-          This selection stays ready for this feed until you load or quit UMS. Loading requires a
-          separate confirmation.
-        </p>{/if}
+      {#if !loading && chosen && (!started || moving || delay)}
+        {#if seconds}
+          <div class="countdown" role="status">Loading {chosen.name} in {seconds}s</div>
+        {:else}
+          <label>
+            Auto-load after removal
+            <select
+              aria-label="Auto-load delay"
+              disabled={pending}
+              value={delay}
+              onchange={(event) => {
+                delay = Number(event.currentTarget.value)
+                autoSpool = JSON.stringify(chosen)
+              }}
+            >
+              <option value={0}>Off · load manually</option>
+              {#each [5, 10, 15] as time}<option value={time}>{time} seconds</option>{/each}
+            </select>
+          </label>
+        {/if}
+        {#if delay}
+          <p>
+            After the printer confirms removal and is ready, UMS will start loading {chosen.name} at {Math.floor(
+              (chosen.temps[0] + chosen.temps[1]) / 2,
+            )} °C after {delay}s. Stay by the printer and follow its prompts. Closing this dialog or
+            hiding UMS cancels the timer.
+          </p>
+          <button class="pill" onclick={cancelAuto}>Cancel auto-load</button>
+        {/if}
+      {/if}
     {/if}
     {#if !started}
       {#if route?.reason}<p>{route.reason}</p>{/if}
@@ -701,11 +828,11 @@
           syncing ||
           !head ||
           (loading ? !chosen || !route?.load.includes(head) : route?.unload !== head)}
-        onclick={moveFilament}
+        onclick={() => moveFilament()}
       >
         {loading ? 'Start load' : 'Start unload'}
       </button>
-    {:else if !loading && progress?.state === 'done' && chosen}
+    {:else if !loading && !delay && progress?.state === 'done' && chosen}
       <button
         class="loadBtn"
         disabled={!route?.load.length || moving || syncing}
@@ -749,6 +876,15 @@
 </dialog>
 
 <style>
+  .countdown {
+    padding: 14px;
+    margin: 14px 0;
+    background: var(--lime);
+    color: #121314;
+    border-radius: 14px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
   .motionBar {
     display: flex;
     gap: 9px;

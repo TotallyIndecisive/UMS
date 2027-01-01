@@ -33,6 +33,33 @@ export async function testMotion(page) {
   await close()
   assert.ok(await load.isEnabled())
   assert.ok(await unload.isDisabled())
+  await load.click()
+  await popup.getByText('Start load').click()
+  await popup.getByText('Filament loaded', { exact: true }).waitFor()
+  await close()
+  for (const delay of ['5', '15']) {
+    await unload.click()
+    await popup.getByLabel('Choose the next spool').check()
+    await select(delay === '5' ? 'Tropical Blue' : 'Signal Lime')
+    const picker = popup.getByLabel('Auto-load delay')
+    assert.deepEqual(
+      await picker.locator('option').evaluateAll((items) => items.map((i) => i.value)),
+      ['0', '5', '10', '15'],
+    )
+    await picker.selectOption(delay)
+    await popup.getByText('Start unload').click()
+    await popup.locator('.countdown').waitFor()
+    if (delay === '5') {
+      await popup.getByText('Filament loaded', { exact: true }).waitFor({ timeout: 10000 })
+      assert.ok(await load.isDisabled())
+      assert.ok(await page.locator('.dashboard .feed').filter({ hasText: 'Tropical Blue' }).count())
+    } else {
+      await popup.getByText('Cancel auto-load').click()
+      await popup.getByText(/Review load/).waitFor()
+      assert.ok(await load.isEnabled())
+    }
+    await close()
+  }
   await page.locator('[aria-label="Next device"]').click()
   await page.waitForSelector('.dashboard .feed:has-text("AMS 2 Pro")')
   assert.equal(await bar.count(), 0)

@@ -86,7 +86,9 @@ export function fixture(op: string, arg: Record<string, unknown>): Fleet {
         : available.unload !== arg.head)
     )
       throw Error('Printer is unavailable.')
+    const id = crypto.randomUUID()
     selected.motion = {
+      id,
       slot: key,
       action,
       state: 'pending',
@@ -97,6 +99,8 @@ export function fixture(op: string, arg: Record<string, unknown>): Fleet {
       else delete selected.feeds[key]
       if (selected.sync) delete selected.sync[key]
       selected.motion = {
+        id,
+        completed: Date.now(),
         slot: key,
         action,
         state: 'done',

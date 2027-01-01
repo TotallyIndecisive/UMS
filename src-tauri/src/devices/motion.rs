@@ -1,5 +1,5 @@
 // Physical filament changes are distinct from editing a library assignment.
-// Only the foreground user action may create a write session. Never replay it.
+// A foreground request can be manual or a single timed follow-up to a confirmed unload.
 use super::*;
 use filament::{Target, WorkerSnapshot};
 use std::time::Instant;
@@ -19,8 +19,18 @@ fn ready(s: &Value) -> bool {
 fn online(s: &Value) -> bool {
     s["connection"] == "Online" && now().saturating_sub(num(&s["seen"]).unwrap_or(0)) < 75000
 }
+// On a standalone A1 mini, tray_now can keep the old route during cooldown.
+fn external_sensor(s: &Value) -> Option<bool> {
+    if num(&s["units"]).unwrap_or_default() != 0 || matches!(num(&s["trayNow"]), Some(0..=253)) {
+        return None;
+    }
+    s["filamentPresent"].as_bool()
+}
 fn position(s: &Value, head: &str) -> Option<String> {
     if head == "nozzle" {
+        if let Some(present) = external_sensor(s) {
+            return Some(if present { "ext".into() } else { String::new() });
+        }
         return match (s["filamentPresent"].as_bool(), num(&s["trayNow"])) {
             (Some(false), None | Some(255)) | (None, Some(255)) => Some(String::new()),
             (Some(true), None) if num(&s["units"]).unwrap_or(0) == 0 => Some("ext".into()),
@@ -80,6 +90,9 @@ fn options(model: &str, s: &Value, slot: &str, assigned: bool) -> Value {
     if loaded.len() == 1 {
         return json!({"load":[],"unload":loaded[0]});
     }
+    if model == "A1 mini" && slot == "ext" && external_sensor(s) == Some(false) {
+        return json!({"load":["nozzle"],"empty":true});
+    }
     if assigned {
         return unavailable("Assigned in UMS. Check the feed and unlink if empty.");
     }
@@ -117,6 +130,8 @@ struct Move {
     head: String,
     load: bool,
     spool: Value,
+    previous: Value,
+    automatic: bool,
     status: Value,
     sent: bool,
     confirmed: bool,
@@ -127,7 +142,15 @@ struct Move {
 }
 impl Move {
     fn valid(&self, s: &Value) -> bool {
-        let choices = options(&self.w.profile.model, s, &self.slot, !self.load);
+        if self.automatic && self.head == "nozzle" && s["filamentPresent"] != false {
+            return false;
+        }
+        let choices = options(
+            &self.w.profile.model,
+            s,
+            &self.slot,
+            self.previous.is_string(),
+        );
         if self.load {
             array(&choices["load"]).iter().any(|h| h == &self.head)
         } else {
@@ -137,7 +160,7 @@ impl Move {
     fn verify(&self, db: &rusqlite::Connection) -> Result<()> {
         let linked = jobs::feeds(db, &self.w.profile.serial)?;
         let id = text(&self.spool["id"]);
-        if (self.load && !linked[&self.slot].is_null())
+        if (self.load && linked[&self.slot] != self.previous)
             || (!self.load && text(&linked[&self.slot]) != id)
         {
             return Err("Assignment changed. Check the printer and library.".into());
@@ -148,6 +171,7 @@ impl Move {
                 return Err("Spool details changed. Check the library.".into());
             }
             if self.load
+                && self.previous != id
                 && db.query_row(
                     "SELECT EXISTS(SELECT 1 FROM feeds WHERE spool=?)",
                     [&id],
@@ -191,7 +215,7 @@ impl Move {
         let serial = &self.w.profile.serial;
         if self.load {
             tx.execute(
-                "INSERT INTO feeds VALUES(?,?,?)",
+                "INSERT INTO feeds VALUES(?,?,?) ON CONFLICT(serial,slot) DO UPDATE SET spool=excluded.spool",
                 rusqlite::params![serial, self.slot, self.spool["id"].as_str()],
             )?;
         } else {
@@ -213,6 +237,18 @@ impl Move {
         if !self.confirmed {
             return Err("Connection ended before sensor confirmation.".into());
         }
+        // The write socket can receive the sensor edge before the monitor.
+        // Update only the feed fields so unrelated telemetry stays intact.
+        if self.head == "nozzle" {
+            let mut live = self.w.status.lock().unwrap();
+            if online(&live) && filament::idle(&live) {
+                for field in ["filamentPresent", "trayNow", "amsBusy"] {
+                    if !self.status[field].is_null() {
+                        live[field] = self.status[field].clone();
+                    }
+                }
+            }
+        }
         self.finish()
     }
 }
@@ -222,7 +258,15 @@ impl LocalWrite for Move {
         if !self.w.alive.load(Ordering::Acquire) {
             return Err("Printer connection changed.".into());
         }
-        if self.start.elapsed() > Duration::from_secs(if self.sent { 300 } else { 14 }) {
+        if self.start.elapsed()
+            > Duration::from_secs(if self.sent {
+                300
+            } else if self.automatic {
+                5
+            } else {
+                14
+            })
+        {
             return Err("Timed out waiting for printer confirmation.".into());
         }
         Ok(())
@@ -231,7 +275,10 @@ impl LocalWrite for Move {
         self.confirmed
     }
     fn refresh(&mut self) -> bool {
-        if self.sent && self.refresh_at.elapsed() > Duration::from_secs(5) {
+        if self.sent
+            && self.refresh_at.elapsed()
+                >= Duration::from_secs(if self.head == "nozzle" { 2 } else { 5 })
+        {
             self.refresh_at = Instant::now();
             true
         } else {
@@ -269,7 +316,11 @@ impl LocalWrite for Move {
                 let since = self.observed.get_or_insert_with(Instant::now);
                 self.confirmed = since.elapsed() >= Duration::from_secs(2)
                     && (if self.head == "nozzle" {
-                        p["hw_switch_state"].is_number() || !p["ams"]["tray_now"].is_null()
+                        // Partial cooling reports omit an unchanged switch.
+                        // The first observation required a real sensor transition.
+                        external_sensor(s) == Some(self.load)
+                            || num(&p["hw_switch_state"]).is_some()
+                            || num(&p["ams"]["tray_now"]).is_some()
                     } else {
                         array(&p["device"]["extruder"]["info"]).iter().any(|h| {
                             num(&h["id"]) == Some(if self.head == "right" { 0 } else { 1 })
@@ -285,6 +336,9 @@ impl LocalWrite for Move {
             return Err("The filament system is already busy.".into());
         }
         if !self.valid(s) {
+            if self.automatic && position(s, &self.head).is_some_and(|slot| !slot.is_empty()) {
+                return Err("Auto-load cancelled. Feed status changed.".into());
+            }
             return Ok(None);
         }
         {
@@ -341,7 +395,37 @@ pub(super) fn start_change(dir: &Path, w: &Worker, arg: &Value) -> Result<()> {
     if load && (spool["archived"] == true || num(&spool["remaining"]).unwrap_or(0) == 0) {
         return Err("Choose a non-empty spool.".into());
     }
+    let automatic = arg["afterUnload"].is_string();
+    let previous = jobs::feeds(&db, &w.profile.serial)?[&slot].clone();
+    if automatic {
+        if arg["expectedSpool"] != spool {
+            return Err("Auto-load cancelled. Spool details changed.".into());
+        }
+        let last = w.motion.lock().unwrap();
+        let delay = num(&arg["delay"])
+            .filter(|d| matches!(d, 5 | 10 | 15))
+            .ok_or("Invalid auto-load delay.")?
+            * 1000;
+        let elapsed = now().saturating_sub(num(&last["completed"]).unwrap_or_default());
+        if !load
+            || last["state"] != "done"
+            || last["action"] != "unload"
+            || last["slot"] != slot
+            || last["head"] != head
+            || last["id"] != arg["afterUnload"]
+            || previous.is_string()
+            || elapsed < delay
+            || elapsed > delay + 4500
+            || last["connectionId"] != w.status.lock().unwrap()["connectionId"]
+        {
+            return Err("Auto-load cancelled. Verify the feed and load manually.".into());
+        }
+    } else if load && previous.is_string() && arg["previous"] != previous {
+        return Err("Previous spool changed. Reopen Load.".into());
+    }
     let mut job = Move {
+        automatic,
+        previous,
         w: WorkerSnapshot {
             dir: dir.into(),
             profile: w.profile.clone(),
@@ -368,7 +452,7 @@ pub(super) fn start_change(dir: &Path, w: &Worker, arg: &Value) -> Result<()> {
     job.payload()?;
     let outcome = w.motion.clone();
     let sync = w.sync.clone();
-    *outcome.lock().unwrap() = json!({"state":"pending","slot":slot,"action":arg["action"],"message":"Follow the printer screen. Waiting for the filament sensor…"});
+    *outcome.lock().unwrap() = json!({"id":job.seq,"head":job.head,"connectionId":s["connectionId"],"state":"pending","slot":slot,"action":arg["action"],"message":"Follow the printer screen. Waiting for the filament sensor…"});
     thread::spawn(move || {
         let result = job.run();
         let mut state = outcome.lock().unwrap();
@@ -379,6 +463,7 @@ pub(super) fn start_change(dir: &Path, w: &Worker, arg: &Value) -> Result<()> {
             ));
             return;
         }
+        state["completed"] = json!(now());
         state["state"] = json!("done");
         state["message"] = json!(if load {
             "Filament detected. Spool linked."
@@ -413,7 +498,17 @@ pub(super) fn simulated_changes(mut profile: Profile) -> Result<()> {
         &mut db,
         dir.path(),
         0,
-        database::Change::Save(serde_json::from_value(spool)?),
+        database::Change::Save(serde_json::from_value(spool.clone())?),
+    )?;
+    let mut replacement = spool;
+    replacement["id"] = json!("next");
+    replacement["name"] = json!("Red");
+    replacement["color"] = json!("#dd1122");
+    database::apply(
+        &mut db,
+        dir.path(),
+        1,
+        database::Change::Save(serde_json::from_value(replacement)?),
     )?;
     db.execute(
         "INSERT INTO feeds VALUES(?,'ext','test')",
@@ -453,13 +548,51 @@ pub(super) fn simulated_changes(mut profile: Profile) -> Result<()> {
             jobs::feeds(&db, &profile.serial)?[slot].is_string(),
             action == "load"
         );
+        if model == "A1 mini" {
+            assert_eq!(w.status.lock().unwrap()["filamentPresent"], false);
+            let mut follow = json!({"action":"load","head":head,"slot":slot,"spool":"next","expectedSpool":details(&db,"next")?,"delay":5,"afterUnload":result["id"]});
+            assert!(
+                start_change(dir.path(), &w, &follow).is_err(),
+                "early timer"
+            );
+            thread::sleep(Duration::from_secs(5));
+            follow["delay"] = json!(4);
+            assert!(
+                start_change(dir.path(), &w, &follow).is_err(),
+                "invalid interval"
+            );
+            follow["delay"] = json!(5);
+            w.status.lock().unwrap()["connectionId"] = json!("reconnected");
+            assert!(
+                start_change(dir.path(), &w, &follow).is_err(),
+                "reconnected"
+            );
+            w.status.lock().unwrap()["connectionId"] = Value::Null;
+            w.status.lock().unwrap()["state"] = json!("RUNNING");
+            assert!(start_change(dir.path(), &w, &follow).is_err(), "printing");
+            w.status.lock().unwrap()["state"] = json!("IDLE");
+            start_change(dir.path(), &w, &follow)?;
+            for _ in 0..100 {
+                if w.motion.lock().unwrap()["state"] != "pending"
+                    && w.sync.lock().unwrap()["ext"]["state"] == "confirmed"
+                {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+            assert_eq!(w.motion.lock().unwrap()["state"], "done");
+            assert_eq!(w.status.lock().unwrap()["filamentPresent"], true);
+            assert_eq!(jobs::feeds(&db, &profile.serial)?["ext"], "next");
+            assert_eq!(w.sync.lock().unwrap()["ext"]["state"], "confirmed");
+            assert!(start_change(dir.path(), &w, &follow).is_err(), "replay");
+        }
     }
     assert_eq!(
         serde_json::to_value(database::load(&db)?)?["history"]
             .as_array()
             .unwrap()
             .len(),
-        1
+        2
     );
     Ok(())
 }
@@ -485,6 +618,8 @@ mod tests {
             head: "nozzle".into(),
             load: false,
             spool: Value::Null,
+            previous: Value::Null,
+            automatic: false,
             status: json!({}),
             sent: false,
             confirmed: false,
@@ -523,7 +658,12 @@ mod tests {
             options("A1 mini", &live, "ext", false)["load"],
             json!(["nozzle"])
         );
-        assert_eq!(options("A1 mini", &live, "ext", true)["load"], json!([]));
+        live["trayNow"] = json!(254);
+        assert_eq!(
+            options("A1 mini", &live, "ext", true)["load"],
+            json!(["nozzle"])
+        );
+        live["trayNow"] = json!(255);
         live["filamentPresent"] = json!(true);
         assert_eq!(options("A1 mini", &live, "ext", true)["unload"], "nozzle");
         for state in ["RUNNING", "PAUSE", "PREPARE", "SLICING", "UNKNOWN"] {

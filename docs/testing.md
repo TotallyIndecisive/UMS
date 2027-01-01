@@ -70,9 +70,11 @@ Use disposable spools and export both libraries first. Pair between prints. Keep
 
 ### Physical filament changes
 
-1. Run `npm run test:lan` for a simulated A1 mini unload and X2D AMS load. The fixture checks the target, nozzle, temperature, single command and delayed sensor confirmation. Run `npm run test:ui` and `npm run test:android` for both Device interfaces.
+1. Run `npm run test:lan` for a simulated A1 mini unload, five-second timed replacement, colour update and X2D AMS load. The A1 mini reports removal once, keeps the previous tray number and then sends cooling data. The fixture checks the target, nozzle, temperature, single command and delayed sensor confirmation. Run `npm run test:ui` and `npm run test:android` for both Device interfaces.
 2. Leave the X2D on Cloud for the first pass. Verify it shows no physical controls. With the A1 mini on LAN, verify that both controls are disabled during a print and a pause. Check them again after the printer returns to idle.
 3. Stay beside the idle A1 mini with a known external spool. Check the nozzle temperature and feed displayed before confirming. Follow all printer prompts. Verify red Unload, the progress dialog, optional replacement selection and a cleared assignment after the sensor settles.
-4. Check that preselection alone causes no motion. Reopen Load, verify the chosen spool and confirm separately. Verify the printer settings, paired library, unchanged weight and disabled Load button.
+4. With the timer off, check that preselection alone causes no motion. Reopen Load, verify the chosen spool and confirm separately. Verify the printer settings, paired library, unchanged weight and disabled Load button.
+   - Check that an initially empty A1 mini allows Load during idle cooldown with a stale library link.
+   - Repeat with a replacement selected and a 10-second delay. Confirm the countdown begins after removal confirmation, then check one load and the new colour. Repeat with 15 seconds and cancel during the countdown. Check that no load starts.
 5. When an X2D is available on LAN, compare both reported nozzle routes to the printer before confirming. Check each supported external feed and an AMS 2 Pro slot. Ensure the other head and neighbouring tray assignments stay unchanged. Skip any uncertain routing.
 6. For a rejected or interrupted operation, check the physical printer first. Confirm UMS never resends the motion on reconnect and that a manual inventory correction remains available.

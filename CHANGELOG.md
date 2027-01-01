@@ -6,7 +6,7 @@
 
 - Black spool on UMS yellow for macOS and Android launchers, a white spool in the app header and the shorter UMS label on Android.
 
-- LAN load and unload controls for A1 mini and X2D on macOS and Android, with nozzle selection, progress, optional replacement spool selection and sensor-confirmed assignments.
+- LAN load and unload controls for A1 mini and X2D on macOS and Android, with nozzle selection, progress, optional 5, 10 or 15 second auto-load and sensor-confirmed assignments. Standalone A1 mini printers now recognise removal during cooldown even when the tray number is stale and only temperatures keep updating.
 
 - Optional encrypted Mac and Android library sync over local Wi-Fi, QR pairing, conflict handling and queued print reports.
 - Mac-authorised print deductions with durable receipts independent of the recent print list.

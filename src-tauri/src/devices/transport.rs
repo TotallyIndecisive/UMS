@@ -172,6 +172,12 @@ pub(super) fn session(
     let mut buf = BytesMut::new();
     let mut chunk = [0; 16384];
     let mut ping = Instant::now();
+    // External spool switches sometimes change without a matching tray event.
+    let refresh_period = if local && d.model == "A1 mini" && change.is_none() {
+        Duration::from_secs(8)
+    } else {
+        Duration::from_secs(60)
+    };
     let mut full = None;
     let mut seen = Instant::now();
     while event(None) {
@@ -189,7 +195,7 @@ pub(super) fn session(
             stream.write_all(&[192, 0])?;
             ping = Instant::now()
         }
-        if full.is_some_and(|t: Instant| t.elapsed().as_secs() > 60) {
+        if full.is_some_and(|t: Instant| t.elapsed() >= refresh_period) {
             refresh(&request, &mut packet)?;
             stream.write_all(&packet.split())?;
             full = Some(Instant::now());
@@ -276,7 +282,7 @@ pub(super) fn local(mut d: Profile, s: &Value) -> std::result::Result<Profile, S
     if d.ip.is_empty() {
         d.ip = text(&s["localIp"])
     }
-    if !cameras::private(&d.ip) {
+    if !cameras::private(&d.ip) && !(cfg!(test) && d.ip == "127.0.0.1" && d.mode == "LAN") {
         return Err("Waiting for a local address. Set the printer IP in Connection settings or check Wi-Fi.".into());
     }
     if d.mode == "Cloud" {
